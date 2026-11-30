@@ -2,9 +2,11 @@
 ### Enterprise-Grade Automated Phishing Detection & Threat Intelligence Platform
 
 [![Python Version](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13%20%7C%203.14-blue.svg)](https://www.python.org/)
-[![Tests Passing](https://img.shields.io/badge/tests-125%20passed-brightgreen.svg)]()
+[![Tests Passing](https://img.shields.io/badge/tests-141%20passed-brightgreen.svg)]()
 [![Type Checked](https://img.shields.io/badge/types-strict%20pydantic%20v2-blueviolet.svg)]()
 [![MITRE ATT&CK](https://img.shields.io/badge/MITRE%20ATT%26CK-v14%20Enterprise-red.svg)]()
+[![Threat Feeds](https://img.shields.io/badge/threat%20intel-Automated%20Feed%20Ingestion-teal.svg)]()
+[![CISO Reports](https://img.shields.io/badge/reports-Shift%20Handoff%20%26%20CISO-orange.svg)]()
 [![URL Sandbox](https://img.shields.io/badge/sandbox-Headless%20DOM%20Detonation-red.svg)]()
 [![Case Management](https://img.shields.io/badge/SOC-Case%20Management%20Queue-blue.svg)]()
 [![AI Triage](https://img.shields.io/badge/AI%20Triage-NLP%20%26%20Cognitive%20Intent-purple.svg)]()
@@ -130,6 +132,27 @@ $$\text{Ingest (.EML)} \longrightarrow \text{Deconstruct} \longrightarrow \text{
   - Case lifecycle progression (`NEW` ➔ `IN_TRIAGE` ➔ `CONTAINED` ➔ `CLOSED_MALICIOUS` / `CLOSED_FALSE_POSITIVE`).
   - Real-time investigation timeline, analyst hypothesis logging, and IOC quarantine tracking.
   - Multi-format case dossier export in formatted Markdown and structured JSON.
+
+### 17. Threat Intelligence Feeds & Security Blocklist Exporter
+- Automated ingestion of community and commercial threat intelligence feeds (Abuse.ch URLhaus CSV, OpenPhish line feeds, and custom threat feeds).
+- Real-time indicator extraction and normalization across Domains, URLs, IP addresses, and SHA-256 hashes with confidence scoring and threat tags.
+- High-performance SQLite WAL indicator storage supporting exact lookup, substring searches, and telemetry reporting.
+- Multi-format enterprise security blocklist export:
+  - **BIND9 / Unbound RPZ** (Response Policy Zone `CNAME .` DNS sinkholing).
+  - **Snort / Suricata NIDS** alert rules with customizable SIDs.
+  - **Palo Alto Networks External Dynamic Lists (EDL)** for IPs and URLs.
+  - **MISP JSON** threat intelligence event bundles.
+
+### 18. SOC Shift Handoff & CISO Strategic Executive Briefing Engine
+- **Operational Shift Handoff Dossiers**: Automated generation of comprehensive shift handover reports for Tier-2/Tier-3 SOC leads:
+  - Shift telemetry metrics (ingestion volume, malicious/benign ratio, critical threats).
+  - Active investigation queue status (open, in-triage, contained, and closed cases).
+  - Active adversary campaign clusters and critical pending handoff checklist items.
+- **Board-Level CISO Strategic Threat Briefings**:
+  - Organization-wide threat posture calculation and prevented financial loss estimation (calculated from stopped BEC wire fraud, credential compromises, and ransomware stagers).
+  - Targeted corporate department vulnerability ranking (Finance, HR, Executive/VIP, IT/Engineering).
+  - Top attack vectors, delivery techniques, and strategic risk mitigation recommendations.
+  - Formatted export in both structured JSON and GitHub-flavored executive Markdown.
 
 ---
 
@@ -320,7 +343,34 @@ phishguard case view CASE-20261125-9A4B --dossier
 phishguard case update CASE-20261125-9A4B --status CONTAINED --note "Firewall IP block verified."
 ```
 
-### 19. Production Container Deployment (Docker & Compose)
+### 19. Threat Intelligence Feed Ingestion & Blocklist Export
+```bash
+# Synchronize threat intelligence feeds (URLhaus, OpenPhish, or all)
+phishguard feed sync --source urlhaus
+
+# Search for a suspicious domain, URL, or IP indicator across ingested feeds
+phishguard feed search paypal-update
+
+# Export ingested indicators as enterprise security blocklists (RPZ, Snort, EDL, MISP)
+phishguard feed export --format rpz --output /etc/bind/phishguard.rpz
+phishguard feed export --format snort --output /etc/snort/rules/phishguard.rules
+phishguard feed export --format edl-ip --output /var/www/html/edl_ips.txt
+phishguard feed export --format misp --output misp_event.json
+
+# Display feed database metrics and indicator breakdowns
+phishguard feed stats
+```
+
+### 20. SOC Operational Shift Handoff & CISO Strategic Briefings
+```bash
+# Compile an operational shift handoff dossier for incoming SOC team
+phishguard report shift-handoff --outgoing "Alice-Lead" --incoming "Bob-Lead" --notes "Monitor PayPal campaign closely." --output shift_handoff.md
+
+# Generate a board-level CISO strategic threat briefing with financial loss prevention metrics
+phishguard report executive --period "Last 30 Days" --output ciso_briefing.md
+```
+
+### 21. Production Container Deployment (Docker & Compose)
 ```bash
 # Build and run API & Web Console
 docker-compose up -d phishguard-api
@@ -333,7 +383,7 @@ docker-compose --profile watcher up -d
 
 ## 🧪 Testing Suite
 
-PhishGuard SOC includes a comprehensive automated test suite with 125 unit, integration, and end-to-end tests:
+PhishGuard SOC includes a comprehensive automated test suite with 141 unit, integration, and end-to-end tests:
 
 ```bash
 pytest -v
@@ -342,27 +392,24 @@ pytest -v
 ```text
 ============================= test session starts =============================
 platform win32 -- Python 3.14.4, pytest-9.2.0, pluggy-1.7.0
-tests/test_sandbox_url.py::test_detonate_clean_landing_page PASSED       [  1%]
-tests/test_sandbox_url.py::test_detonate_credential_harvesting_form PASSED [  2%]
-tests/test_sandbox_url.py::test_detonate_external_credential_post PASSED [  3%]
-tests/test_sandbox_url.py::test_detonate_brand_impersonation_microsoft PASSED [  4%]
-tests/test_sandbox_url.py::test_detonate_meta_refresh_redirect PASSED    [  5%]
-tests/test_sandbox_url.py::test_detonate_obfuscated_script_and_hidden_iframe PASSED [  6%]
-tests/test_case_management.py::test_create_case_basic PASSED             [  7%]
-tests/test_case_management.py::test_create_case_from_scan_result PASSED  [  8%]
-tests/test_case_management.py::test_list_cases_and_filter PASSED         [  9%]
-tests/test_case_management.py::test_update_case_status_and_reassignment PASSED [ 10%]
-tests/test_case_management.py::test_add_analyst_note_and_auto_transition PASSED [ 11%]
-tests/test_case_management.py::test_update_ioc_containment_status PASSED [ 12%]
-tests/test_case_management.py::test_export_case_dossier_markdown_and_json PASSED [ 13%]
-tests/test_cli_api_session8.py::test_cli_sandbox_command_json PASSED     [ 14%]
-tests/test_cli_api_session8.py::test_cli_sandbox_command_rich_tables PASSED [ 15%]
-tests/test_cli_api_session8.py::test_cli_case_create_and_list_workflow PASSED [ 16%]
-tests/test_cli_api_session8.py::test_cli_case_view_and_update PASSED     [ 17%]
-tests/test_cli_api_session8.py::test_api_sandbox_detonate_endpoint PASSED [ 18%]
-tests/test_cli_api_session8.py::test_api_cases_crud_lifecycle PASSED     [ 19%]
+tests/test_threat_feeds.py::test_feed_repository_crud PASSED             [  1%]
+tests/test_threat_feeds.py::test_parse_urlhaus_csv PASSED                [  2%]
+tests/test_threat_feeds.py::test_parse_openphish_text PASSED             [  3%]
+tests/test_threat_feeds.py::test_sync_feed_with_content_override PASSED  [  4%]
+tests/test_threat_feeds.py::test_blocklist_export_rpz PASSED             [  5%]
+tests/test_threat_feeds.py::test_blocklist_export_snort_and_edl PASSED   [  6%]
+tests/test_threat_feeds.py::test_blocklist_export_misp PASSED            [  7%]
+tests/test_soc_reports.py::test_shift_handoff_generation_and_metrics PASSED [  8%]
+tests/test_soc_reports.py::test_shift_handoff_markdown_export PASSED     [  9%]
+tests/test_soc_reports.py::test_ciso_briefing_generation_and_financials PASSED [ 10%]
+tests/test_soc_reports.py::test_ciso_briefing_markdown_export PASSED     [ 11%]
+tests/test_cli_api_session9.py::test_cli_feed_sync_and_search PASSED     [ 12%]
+tests/test_cli_api_session9.py::test_cli_feed_export_and_stats PASSED    [ 13%]
+tests/test_cli_api_session9.py::test_cli_report_shift_handoff_and_executive PASSED [ 14%]
+tests/test_cli_api_session9.py::test_api_feeds_endpoints PASSED          [ 15%]
+tests/test_cli_api_session9.py::test_api_reports_endpoints PASSED        [ 16%]
 ...
-====================== 125 passed, 1 warning in 15.12s =======================
+====================== 141 passed, 1 warning in 14.53s =======================
 ```
 
 ---
@@ -430,6 +477,11 @@ phishguard/
 │       │   ├── virustotal.py       # VirusTotal v3 API client
 │       │   ├── otx.py              # AlienVault OTX API client
 │       │   └── pipeline.py         # Async concurrency pipeline
+│       ├── feeds/                  # Threat Intelligence Feed Ingestion & Exporter
+│       │   ├── models.py           # ThreatIndicator, FeedSource, BlocklistFormat
+│       │   ├── repository.py       # SQLite WAL indicator storage & search engine
+│       │   ├── ingestion.py        # Abuse.ch URLhaus & OpenPhish parsers
+│       │   └── exporter.py         # RPZ, Snort, EDL, and MISP blocklist formatters
 │       ├── engine/                 # Scoring, narrative & MITRE logic
 │       │   ├── scorer.py           # Multi-vector weighted heuristic matrix
 │       │   ├── narrative.py        # Plain-English SOC narrative & playbook
@@ -446,12 +498,13 @@ phishguard/
 │       │   └── manager.py          # SQLite persistence, lifecycle updates & dossier export
 │       ├── server/                 # REST API & Web Dashboard
 │       │   ├── app.py              # FastAPI endpoints & OpenAPI docs
-│       │   └── dashboard.py        # Single-page drag & drop Web UI with Sandbox & Case tabs
+│       │   └── dashboard.py        # Single-page drag & drop Web UI with Feed & Report tabs
 │       └── reporters/              # Visualization and report generation
 │           ├── terminal.py         # Color-coded Rich terminal UI
 │           ├── json_reporter.py    # SIEM-compatible JSON exporter
-│           └── html_reporter.py    # Standalone executive HTML report
-├── tests/                          # Automated test suite (125 tests)
+│           ├── html_reporter.py    # Standalone executive HTML report
+│           └── executive.py        # SOC Shift Handoff & CISO Strategic Briefings
+├── tests/                          # Automated test suite (141 tests)
 └── samples/                        # Real-world test email corpus (5 samples)
 ```
 
