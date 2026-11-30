@@ -184,6 +184,8 @@ DASHBOARD_HTML = """<!DOCTYPE html>
       <button class="tab-btn" onclick="switchTab('tabDnsAudit')">🛡️ DNS Spoofing Audit</button>
       <button class="tab-btn" onclick="switchTab('tabSandbox')">🧪 URL Sandbox</button>
       <button class="tab-btn" onclick="switchTab('tabCases')">📋 SOC Cases</button>
+      <button class="tab-btn" onclick="switchTab('tabFeeds')">🌐 Threat Feeds</button>
+      <button class="tab-btn" onclick="switchTab('tabReports')">📊 Shift & CISO</button>
     </div>
 
     <!-- Tab 1: Overview -->
@@ -474,6 +476,104 @@ DASHBOARD_HTML = """<!DOCTYPE html>
           <div style="display: flex; gap: 10px; margin-top: 12px;">
             <input id="newNoteInput" type="text" placeholder="Add investigation note or hypothesis..." style="flex: 1; padding: 8px; background: var(--bg-base); border: 1px solid var(--border-color); color: var(--text-primary); border-radius: 6px;">
             <button class="btn" onclick="submitCaseNote()" style="background: var(--accent); color: #0b0f19;">Add Note</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tab 14: Threat Feeds & Blocklists -->
+    <div id="tabFeeds" class="tab-content">
+      <div class="card" style="border-left: 4px solid var(--accent);">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-wrap: wrap; gap: 10px;">
+          <h4 style="color: var(--accent); margin: 0;">Automated Threat Intelligence Feeds & Security Blocklists</h4>
+          <div style="display: flex; gap: 10px;">
+            <select id="feedSourceSelect" style="padding: 8px; background: var(--bg-base); border: 1px solid var(--border-color); color: var(--text-primary); border-radius: 6px;">
+              <option value="all">All Community Feeds (URLhaus + OpenPhish)</option>
+              <option value="urlhaus">Abuse.ch URLhaus (Malware URLs)</option>
+              <option value="openphish">OpenPhish (Phishing URLs)</option>
+            </select>
+            <button class="btn" onclick="syncFeeds()" style="background: var(--accent); color: #0b0f19; font-weight: 700;">⚡ Sync Feeds</button>
+          </div>
+        </div>
+
+        <div id="feedStatsSummary" style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px;">
+          <div style="background: var(--bg-surface-elevated); padding: 12px; border-radius: 8px; text-align: center;">
+            <div style="font-size: 11px; text-transform: uppercase; color: var(--text-secondary);">Total Cached IOCs</div>
+            <div id="statTotalIocs" style="font-size: 22px; font-weight: 800; color: var(--accent);">-</div>
+          </div>
+          <div style="background: var(--bg-surface-elevated); padding: 12px; border-radius: 8px; text-align: center;">
+            <div style="font-size: 11px; text-transform: uppercase; color: var(--text-secondary);">Domains</div>
+            <div id="statDomains" style="font-size: 22px; font-weight: 800; color: var(--warning);">-</div>
+          </div>
+          <div style="background: var(--bg-surface-elevated); padding: 12px; border-radius: 8px; text-align: center;">
+            <div style="font-size: 11px; text-transform: uppercase; color: var(--text-secondary);">IP Addresses</div>
+            <div id="statIps" style="font-size: 22px; font-weight: 800; color: var(--danger);">-</div>
+          </div>
+          <div style="background: var(--bg-surface-elevated); padding: 12px; border-radius: 8px; text-align: center;">
+            <div style="font-size: 11px; text-transform: uppercase; color: var(--text-secondary);">URLs</div>
+            <div id="statUrls" style="font-size: 22px; font-weight: 800; color: #c084fc;">-</div>
+          </div>
+        </div>
+
+        <div style="margin-bottom: 16px;">
+          <h5 style="color: var(--accent); font-size: 13px; margin-bottom: 6px;">Live Threat Feed Indicator Search</h5>
+          <div style="display: flex; gap: 10px;">
+            <input id="feedSearchInput" type="text" placeholder="Search domain, IP or URL across all synced threat intelligence feeds..." style="flex: 1; padding: 10px; background: var(--bg-base); border: 1px solid var(--border-color); color: var(--text-primary); border-radius: 6px;">
+            <button class="btn" onclick="searchFeeds()" style="background: var(--bg-surface-elevated); border: 1px solid var(--accent); color: var(--accent);">Search Feeds</button>
+          </div>
+        </div>
+
+        <table>
+          <thead><tr><th>Type</th><th>Indicator Value</th><th>Threat Type</th><th>Feed Source</th><th>Confidence</th><th>Last Seen</th></tr></thead>
+          <tbody id="feedSearchResults"><tr><td colspan="6" style="color: var(--text-secondary);">Search for an indicator or click Sync Feeds to populate data.</td></tr></tbody>
+        </table>
+
+        <div style="margin-top: 20px; border-top: 1px solid var(--border-color); padding-top: 16px;">
+          <h5 style="color: var(--accent); font-size: 13px; margin-bottom: 10px;">Export Automated Security Blocklists & Appliance Feeds</h5>
+          <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+            <a href="/api/feeds/export?format=rpz" target="_blank" class="btn" style="text-decoration: none;">📥 BIND9 DNS RPZ (.zone)</a>
+            <a href="/api/feeds/export?format=snort" target="_blank" class="btn" style="text-decoration: none;">📥 Snort/Suricata NIDS (.rules)</a>
+            <a href="/api/feeds/export?format=edl_ip" target="_blank" class="btn" style="text-decoration: none;">📥 Palo Alto EDL (IPs)</a>
+            <a href="/api/feeds/export?format=edl_url" target="_blank" class="btn" style="text-decoration: none;">📥 Palo Alto EDL (URLs)</a>
+            <a href="/api/feeds/export?format=misp" target="_blank" class="btn" style="text-decoration: none;">📥 MISP Threat Event (.json)</a>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tab 15: Shift Handoff & CISO Reports -->
+    <div id="tabReports" class="tab-content">
+      <div class="card" style="border-left: 4px solid var(--success);">
+        <h4 style="color: var(--success); margin-bottom: 12px;">Operational SOC Shift Handoff & CISO Strategic Briefing</h4>
+        
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px;">
+          <!-- Shift Handoff Box -->
+          <div style="background: var(--bg-surface-elevated); padding: 16px; border-radius: 8px;">
+            <h5 style="color: var(--accent); margin: 0 0 10px 0; font-size: 14px;">SOC Shift Handoff Dossier</h5>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px;">
+              <input id="shiftOutgoingInput" type="text" value="Senior-SOC-Analyst" placeholder="Outgoing Analyst" style="padding: 6px; background: var(--bg-base); border: 1px solid var(--border-color); color: var(--text-primary); border-radius: 4px; font-size: 12px;">
+              <input id="shiftIncomingInput" type="text" value="Incoming-SOC-Lead" placeholder="Incoming Analyst" style="padding: 6px; background: var(--bg-base); border: 1px solid var(--border-color); color: var(--text-primary); border-radius: 4px; font-size: 12px;">
+            </div>
+            <div style="display: flex; gap: 8px; margin-bottom: 12px;">
+              <input id="shiftNameInput" type="text" value="Alpha Shift (08:00 - 16:00 UTC)" placeholder="Shift Title" style="flex: 1; padding: 6px; background: var(--bg-base); border: 1px solid var(--border-color); color: var(--text-primary); border-radius: 4px; font-size: 12px;">
+              <button class="btn" onclick="generateShiftHandoff()" style="background: var(--success); color: #0b0f19; font-weight: 700;">Generate</button>
+            </div>
+            <pre id="shiftHandoffPreview" style="background: var(--bg-base); padding: 10px; border-radius: 6px; font-size: 12px; max-height: 220px; overflow-y: auto; color: var(--text-primary); font-family: monospace;">Click Generate to compile Shift Handoff dossier.</pre>
+          </div>
+
+          <!-- CISO Briefing Box -->
+          <div style="background: var(--bg-surface-elevated); padding: 16px; border-radius: 8px;">
+            <h5 style="color: #38bdf8; margin: 0 0 10px 0; font-size: 14px;">CISO Strategic Cybersecurity Briefing</h5>
+            <div style="display: flex; gap: 8px; margin-bottom: 12px;">
+              <select id="cisoPeriodSelect" style="flex: 1; padding: 6px; background: var(--bg-base); border: 1px solid var(--border-color); color: var(--text-primary); border-radius: 4px; font-size: 12px;">
+                <option value="Last 24 Hours">Last 24 Hours</option>
+                <option value="Last 7 Days" selected>Last 7 Days</option>
+                <option value="Last 30 Days">Last 30 Days</option>
+                <option value="Fiscal Quarter Q4">Fiscal Quarter</option>
+              </select>
+              <button class="btn" onclick="generateCisoBriefing()" style="background: #38bdf8; color: #0b0f19; font-weight: 700;">Generate</button>
+            </div>
+            <pre id="cisoBriefingPreview" style="background: var(--bg-base); padding: 10px; border-radius: 6px; font-size: 12px; max-height: 220px; overflow-y: auto; color: var(--text-primary); font-family: monospace;">Click Generate to compile CISO Strategic Threat Briefing.</pre>
           </div>
         </div>
       </div>
@@ -1172,6 +1272,99 @@ async function advanceCaseStatus(caseId, currentStatus) {
     loadCases();
   } catch (err) {
     alert('Error updating case status: ' + err.message);
+  }
+}
+
+// Tab 14: Threat Feeds & Blocklists
+async function loadFeedStats() {
+  try {
+    const resp = await fetch('/api/feeds/stats');
+    const data = await resp.json();
+    document.getElementById('statTotalIocs').innerText = (data.total_indicators || 0).toLocaleString();
+    const byType = data.by_type || {};
+    document.getElementById('statDomains').innerText = (byType.DOMAIN || 0).toLocaleString();
+    document.getElementById('statIps').innerText = (byType.IP || 0).toLocaleString();
+    document.getElementById('statUrls').innerText = (byType.URL || 0).toLocaleString();
+  } catch (e) {
+    console.error('Error fetching feed stats:', e);
+  }
+}
+
+async function syncFeeds() {
+  const source = document.getElementById('feedSourceSelect').value;
+  alert('Synchronizing threat feeds in background...');
+  try {
+    const resp = await fetch('/api/feeds/sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ source })
+    });
+    const results = await resp.json();
+    alert('Feed sync complete! Ingested: ' + results.map(r => `${r.source}: ${r.total_ingested} IOCs`).join(', '));
+    loadFeedStats();
+  } catch (err) {
+    alert('Error syncing feeds: ' + err.message);
+  }
+}
+
+async function searchFeeds() {
+  const q = document.getElementById('feedSearchInput').value.trim();
+  if (!q) return;
+  const tbody = document.getElementById('feedSearchResults');
+  tbody.innerHTML = '<tr><td colspan="6" style="color: var(--text-secondary);">Querying threat indicators...</td></tr>';
+
+  try {
+    const resp = await fetch(`/api/feeds/search?query=${encodeURIComponent(q)}`);
+    const data = await resp.json();
+    if (!data || data.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="6" style="color: var(--success);">No malicious indicators found matching "${q}".</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = data.map(i => `
+      <tr>
+        <td><span class="pill ${i.indicator_type === 'IP' ? 'danger' : 'warning'}">${i.indicator_type}</span></td>
+        <td class="code" style="max-width: 320px; word-break: break-all;">${i.value}</td>
+        <td><strong>${i.threat_type}</strong></td>
+        <td style="color: var(--text-secondary);">${i.source}</td>
+        <td><strong>${i.confidence.toFixed(0)}%</strong></td>
+        <td style="color: var(--text-secondary);">${i.last_seen.substring(0, 10)}</td>
+      </tr>
+    `).join('');
+  } catch (err) {
+    tbody.innerHTML = `<tr><td colspan="6" style="color: var(--danger);">Search error: ${err.message}</td></tr>`;
+  }
+}
+
+// Tab 15: Shift Handoff & CISO Reports
+async function generateShiftHandoff() {
+  const outgoing = document.getElementById('shiftOutgoingInput').value;
+  const incoming = document.getElementById('shiftIncomingInput').value;
+  const shift = document.getElementById('shiftNameInput').value;
+  const pre = document.getElementById('shiftHandoffPreview');
+  pre.innerText = 'Compiling shift telemetry and case queues...';
+
+  try {
+    const url = `/api/reports/shift-handoff?outgoing=${encodeURIComponent(outgoing)}&incoming=${encodeURIComponent(incoming)}&shift=${encodeURIComponent(shift)}&format=markdown`;
+    const resp = await fetch(url);
+    const text = await resp.text();
+    pre.innerText = text;
+  } catch (err) {
+    pre.innerText = 'Error compiling shift handoff: ' + err.message;
+  }
+}
+
+async function generateCisoBriefing() {
+  const period = document.getElementById('cisoPeriodSelect').value;
+  const pre = document.getElementById('cisoBriefingPreview');
+  pre.innerText = 'Synthesizing strategic risk posture and avoided loss metrics...';
+
+  try {
+    const url = `/api/reports/executive?period=${encodeURIComponent(period)}&format=markdown`;
+    const resp = await fetch(url);
+    const text = await resp.text();
+    pre.innerText = text;
+  } catch (err) {
+    pre.innerText = 'Error compiling executive briefing: ' + err.message;
   }
 }
 </script>
