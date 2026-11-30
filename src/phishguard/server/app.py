@@ -19,6 +19,21 @@ from phishguard.parser.eml_parser import EmlParser
 from phishguard.reporters.html_reporter import HtmlReporter
 from phishguard.sandbox import UrlDetonator, UrlDetonationResult
 from phishguard.cases import CaseManager, CaseSeverity, CaseStatus, SocCase
+from phishguard.feeds import (
+    BlocklistExporter,
+    BlocklistFormat,
+    FeedSource,
+    FeedSyncResult,
+    IndicatorType,
+    ThreatFeedIngester,
+    ThreatFeedRepository,
+    ThreatIndicator,
+)
+from phishguard.reporters.executive import (
+    CisoExecutiveBriefing,
+    ExecutiveReporter,
+    ShiftHandoffReport,
+)
 from phishguard.server.dashboard import DASHBOARD_HTML
 from phishguard.hunting import AttackGraphBuilder, CampaignClusterer, ThreatCampaign, AttackGraph
 from phishguard.siem import SiemConfig, SiemForwarder, SiemForwardResult
@@ -359,3 +374,94 @@ async def get_case_dossier(case_id: str, format: str = Query("markdown")):
         return Response(content=dossier, media_type=media_type)
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))
+
+
+class FeedSyncRequest(BaseModel):
+    source: Optional[str] = "all"
+
+
+@app.post("/api/feeds/sync", response_model=list[FeedSyncResult])
+async def sync_threat_feeds(req: FeedSyncRequest):
+    """Synchronize community and enterprise threat feeds."""
+    ingester = ThreatFeedIngester()
+    src = req.source.lower() if req.source else "all"
+    target_sources = (
+        [FeedSource.URLHAUS]
+        if src == "urlhaus"
+        else ([FeedSource.OPENPHISH] if src == "openphish" else [FeedSource.URLHAUS, FeedSource.OPENPHISH])
+    )
+    return ingester.sync_all(sources=target_sources)
+
+
+@app.get("/api/feeds/search", response_model=list[ThreatIndicator])
+async def search_threat_feeds(query: str = Query(..., description="Indicator substring"), type: Optional[str] = Query(None)):
+    """Search indicators across all synced threat intelligence feeds."""
+    repo = ThreatFeedRepository()
+    ind_type = IndicatorType(type.upper()) if type else None
+    return repo.search(query, indicator_type=ind_type)
+
+
+@app.get("/api/feeds/stats")
+async def get_threat_feed_stats():
+    """Retrieve telemetry metrics for the local threat feed indicator cache."""
+    repo = ThreatFeedRepository()
+    return repo.get_stats()
+
+
+@app.get("/api/feeds/export")
+async def export_blocklist(
+    format: str = Query("rpz", description="Export format: rpz, snort, edl_ip, edl_url, misp"),
+    min_confidence: float = Query(0.0),
+):
+    """Export threat indicators as security blocklists."""
+    repo = ThreatFeedRepository()
+    format_clean = format.lower().replace("-", "_")
+    format_map = {
+        "rpz": BlocklistFormat.RPZ,
+        "snort": BlocklistFormat.SNORT,
+        "edl_ip": BlocklistFormat.EDL_IP,
+        "edl_url": BlocklistFormat.EDL_URL,
+        "misp": BlocklistFormat.MISP,
+    }
+    fmt_enum = format_map.get(format_clean, BlocklistFormat.RPZ)
+
+    ind_type = None
+    if fmt_enum == BlocklistFormat.RPZ:
+        ind_type = IndicatorType.DOMAIN
+    elif fmt_enum == BlocklistFormat.EDL_IP:
+        ind_type = IndicatorType.IP
+    elif fmt_enum == BlocklistFormat.EDL_URL:
+        ind_type = IndicatorType.URL
+
+    indicators = repo.get_indicators(indicator_type=ind_type, min_confidence=min_confidence)
+    content = BlocklistExporter.export(indicators, format_type=fmt_enum)
+    media_type = "application/json" if fmt_enum == BlocklistFormat.MISP else "text/plain"
+    return Response(content=content, media_type=media_type)
+
+
+@app.get("/api/reports/shift-handoff", response_model=ShiftHandoffReport)
+async def get_shift_handoff(
+    outgoing: str = Query("Senior-SOC-Analyst"),
+    incoming: str = Query("Incoming-SOC-Lead"),
+    shift: str = Query("Alpha Operational Shift"),
+    format: str = Query("json"),
+):
+    """Generate SOC Shift Handoff briefing."""
+    report = ExecutiveReporter.generate_shift_handoff(outgoing, incoming, shift)
+    if format.lower() == "markdown":
+        md = ExecutiveReporter.export_shift_handoff_markdown(report)
+        return Response(content=md, media_type="text/markdown")
+    return report
+
+
+@app.get("/api/reports/executive", response_model=CisoExecutiveBriefing)
+async def get_ciso_executive_briefing(
+    period: str = Query("Last 7 Days"),
+    format: str = Query("json"),
+):
+    """Generate CISO Strategic Cybersecurity Briefing."""
+    briefing = ExecutiveReporter.generate_ciso_briefing(period=period)
+    if format.lower() == "markdown":
+        md = ExecutiveReporter.export_ciso_briefing_markdown(briefing)
+        return Response(content=md, media_type="text/markdown")
+    return briefing

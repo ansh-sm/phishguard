@@ -17,6 +17,21 @@ from phishguard import __version__
 from phishguard.ai import AiTriageEngine, AiTriageResult, EmailIntentEnum
 from phishguard.alerts import AlertConfig, AlertDispatcher, AlertWebhookType
 from phishguard.cases import CaseManager, CaseSeverity, CaseStatus, SocCase
+from phishguard.feeds import (
+    BlocklistExporter,
+    BlocklistFormat,
+    FeedSource,
+    FeedSyncResult,
+    IndicatorType,
+    ThreatFeedIngester,
+    ThreatFeedRepository,
+    ThreatIndicator,
+)
+from phishguard.reporters.executive import (
+    CisoExecutiveBriefing,
+    ExecutiveReporter,
+    ShiftHandoffReport,
+)
 from phishguard.engine.mitre import MitreAttackMapper
 from phishguard.engine.narrative import NarrativeGenerator
 from phishguard.engine.scorer import ScoringEngine
@@ -1158,6 +1173,189 @@ def case_update(
     console.print(f"• Current Status: {case.status.value}")
     console.print(f"• Current Severity: {case.severity.value}")
     console.print(f"• Assigned Analyst: {case.assigned_analyst}\n")
+
+
+feed_app = typer.Typer(help="Enterprise threat intelligence feed ingestion & security blocklist export.")
+app.add_typer(feed_app, name="feed")
+
+
+@feed_app.command(name="sync")
+def feed_sync(
+    source: str = typer.Option("all", "--source", help="Feed source to sync: urlhaus, openphish, all"),
+):
+    """Synchronize community and enterprise threat intelligence feeds into local cache."""
+    console.print(f"[bold cyan]PhishGuard SOC[/bold cyan] Synchronizing threat intelligence feeds (Source: [yellow]{source.upper()}[/yellow])...\n")
+    ingester = ThreatFeedIngester()
+
+    target_sources = []
+    if source.lower() == "urlhaus":
+        target_sources = [FeedSource.URLHAUS]
+    elif source.lower() == "openphish":
+        target_sources = [FeedSource.OPENPHISH]
+    else:
+        target_sources = [FeedSource.URLHAUS, FeedSource.OPENPHISH]
+
+    results = ingester.sync_all(sources=target_sources)
+
+    table = Table(title="Threat Feed Synchronization Summary", show_header=True, header_style="bold cyan")
+    table.add_column("Feed Source", style="bold")
+    table.add_column("Status", justify="center")
+    table.add_column("Total Ingested", justify="right")
+    table.add_column("New Indicators", justify="right")
+    table.add_column("Latency (ms)", justify="right")
+
+    for res in results:
+        status_color = "green" if res.status == "SUCCESS" else "red"
+        table.add_row(
+            res.source.value,
+            f"[{status_color}]{res.status}[/{status_color}]",
+            str(res.total_ingested),
+            str(res.new_indicators),
+            f"{res.duration_ms:.1f}",
+        )
+
+    console.print(table)
+    console.print()
+
+
+@feed_app.command(name="search")
+def feed_search(
+    query: str = typer.Argument(..., help="Indicator to search (domain, URL, IP, hash)"),
+    indicator_type: Optional[str] = typer.Option(None, "--type", help="Filter by type (DOMAIN, URL, IP, HASH_SHA256)"),
+):
+    """Search for a suspicious indicator across ingested threat intelligence feeds."""
+    repo = ThreatFeedRepository()
+    ind_type = IndicatorType(indicator_type.upper()) if indicator_type else None
+    results = repo.search(query, indicator_type=ind_type, limit=25)
+
+    if not results:
+        console.print(f"[yellow]No threat feed matches found for indicator:[/yellow] [bold]{query}[/bold]\n")
+        return
+
+    table = Table(title=f"Threat Feed Matches for '{query}' ({len(results)} hits)", show_header=True, header_style="bold red")
+    table.add_column("Type", style="bold")
+    table.add_column("Indicator Value", no_wrap=True)
+    table.add_column("Source", style="dim")
+    table.add_column("Threat", style="yellow")
+    table.add_column("Confidence", justify="right")
+    table.add_column("Last Seen", style="dim")
+
+    for ind in results:
+        table.add_row(
+            ind.indicator_type.value,
+            ind.value,
+            ind.source.value,
+            ind.threat_type,
+            f"{ind.confidence:.0f}%",
+            ind.last_seen[:10],
+        )
+
+    console.print()
+    console.print(table)
+    console.print()
+
+
+@feed_app.command(name="export")
+def feed_export(
+    format: str = typer.Option("rpz", "--format", help="Export format: rpz, snort, edl-ip, edl-url, misp"),
+    min_confidence: float = typer.Option(0.0, "--min-confidence", help="Minimum indicator confidence (0-100)"),
+    output: Optional[Path] = typer.Option(None, "--output", "-o", help="File to write export output"),
+):
+    """Export threat indicators as security blocklists (BIND9 RPZ, Snort/Suricata, Palo Alto EDL, MISP)."""
+    repo = ThreatFeedRepository()
+    format_clean = format.lower().replace("-", "_")
+
+    format_map = {
+        "rpz": BlocklistFormat.RPZ,
+        "snort": BlocklistFormat.SNORT,
+        "edl_ip": BlocklistFormat.EDL_IP,
+        "edl_url": BlocklistFormat.EDL_URL,
+        "misp": BlocklistFormat.MISP,
+    }
+    fmt_enum = format_map.get(format_clean, BlocklistFormat.RPZ)
+
+    ind_type = None
+    if fmt_enum == BlocklistFormat.RPZ:
+        ind_type = IndicatorType.DOMAIN
+    elif fmt_enum == BlocklistFormat.EDL_IP:
+        ind_type = IndicatorType.IP
+    elif fmt_enum == BlocklistFormat.EDL_URL:
+        ind_type = IndicatorType.URL
+
+    indicators = repo.get_indicators(indicator_type=ind_type, min_confidence=min_confidence, limit=5000)
+    rendered = BlocklistExporter.export(indicators, format_type=fmt_enum)
+
+    if output:
+        output.write_text(rendered, encoding="utf-8")
+        console.print(f"[bold green]✓ Exported {len(indicators)} indicators to:[/bold green] {output} ([cyan]{fmt_enum.value}[/cyan])\n")
+    else:
+        console.print(rendered)
+
+
+@feed_app.command(name="stats")
+def feed_stats():
+    """Display metrics, indicator breakdown, and sync status for threat feeds."""
+    repo = ThreatFeedRepository()
+    stats = repo.get_stats()
+
+    table = Table(title="Threat Feed Database Telemetry", show_header=True, header_style="bold cyan")
+    table.add_column("Metric", style="bold")
+    table.add_column("Value", justify="right")
+
+    table.add_row("Total Active Indicators", str(stats.get("total_indicators", 0)))
+    table.add_row("Latest Indicator Recorded", stats.get("latest_indicator_seen", "None"))
+
+    for t_name, cnt in stats.get("by_type", {}).items():
+        table.add_row(f"Indicators ({t_name})", str(cnt))
+
+    for s_name, cnt in stats.get("by_source", {}).items():
+        table.add_row(f"Source ({s_name})", str(cnt))
+
+    console.print()
+    console.print(table)
+    console.print()
+
+
+report_app = typer.Typer(help="SOC shift handoff dossiers and CISO executive threat briefings.")
+app.add_typer(report_app, name="report")
+
+
+@report_app.command(name="shift-handoff")
+def report_shift_handoff(
+    outgoing: str = typer.Option("Senior-SOC-Analyst", "--outgoing", help="Outgoing Lead Analyst"),
+    incoming: str = typer.Option("Incoming-SOC-Lead", "--incoming", help="Incoming Lead Analyst"),
+    shift: str = typer.Option("Alpha Operational Shift", "--shift", help="Shift designation"),
+    output: Optional[Path] = typer.Option(None, "--output", "-o", help="Output file path (Markdown)"),
+):
+    """Compile and render a complete operational SOC shift handoff briefing document."""
+    report = ExecutiveReporter.generate_shift_handoff(
+        outgoing_analyst=outgoing,
+        incoming_analyst=incoming,
+        shift_name=shift,
+    )
+    rendered = ExecutiveReporter.export_shift_handoff_markdown(report)
+
+    if output:
+        output.write_text(rendered, encoding="utf-8")
+        console.print(f"[bold green]✓ Shift Handoff Briefing saved to:[/bold green] {output}\n")
+    else:
+        console.print(rendered)
+
+
+@report_app.command(name="executive")
+def report_executive(
+    period: str = typer.Option("Last 7 Days", "--period", help="Reporting period description"),
+    output: Optional[Path] = typer.Option(None, "--output", "-o", help="Output file path (Markdown)"),
+):
+    """Generate high-level CISO cybersecurity posture and threat trend briefing."""
+    briefing = ExecutiveReporter.generate_ciso_briefing(period=period)
+    rendered = ExecutiveReporter.export_ciso_briefing_markdown(briefing)
+
+    if output:
+        output.write_text(rendered, encoding="utf-8")
+        console.print(f"[bold green]✓ CISO Executive Briefing saved to:[/bold green] {output}\n")
+    else:
+        console.print(rendered)
 
 
 @app.command(name="version")
