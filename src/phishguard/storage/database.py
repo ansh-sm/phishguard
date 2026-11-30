@@ -222,3 +222,17 @@ class IncidentDatabase:
                 "top_attacker_ips": [{"ip": r["originating_ip"], "count": r["cnt"]} for r in top_ips_rows],
                 "top_sender_domains": [{"domain": r["from_domain"], "count": r["cnt"]} for r in top_domains_rows],
             }
+
+    def get_telemetry_stats(self) -> dict[str, Any]:
+        """Computes standardized executive threat telemetry and triage metrics."""
+        stats = self.get_stats()
+        vb = stats.get("verdict_breakdown", {})
+        return {
+            "total_incidents": stats.get("total_scans", 0),
+            "verdicts": {
+                "MALICIOUS": vb.get("malicious", 0),
+                "SUSPICIOUS": vb.get("suspicious", 0),
+                "CLEAN": vb.get("clean", 0),
+            },
+            **stats,
+        }
