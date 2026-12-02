@@ -2,8 +2,10 @@
 ### Enterprise-Grade Automated Phishing Detection & Threat Intelligence Platform
 
 [![Python Version](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13%20%7C%203.14-blue.svg)](https://www.python.org/)
-[![Tests Passing](https://img.shields.io/badge/tests-141%20passed-brightgreen.svg)]()
+[![Tests Passing](https://img.shields.io/badge/tests-151%20passed-brightgreen.svg)]()
 [![Type Checked](https://img.shields.io/badge/types-strict%20pydantic%20v2-blueviolet.svg)]()
+[![Benchmark](https://img.shields.io/badge/benchmark-Confusion%20Matrix%20%26%20Latency-brightgreen.svg)]()
+[![Autonomous SOAR](https://img.shields.io/badge/SOAR-Autonomous%20Playbook%20Orchestrator-orange.svg)]()
 [![MITRE ATT&CK](https://img.shields.io/badge/MITRE%20ATT%26CK-v14%20Enterprise-red.svg)]()
 [![Threat Feeds](https://img.shields.io/badge/threat%20intel-Automated%20Feed%20Ingestion-teal.svg)]()
 [![CISO Reports](https://img.shields.io/badge/reports-Shift%20Handoff%20%26%20CISO-orange.svg)]()
@@ -153,6 +155,18 @@ $$\text{Ingest (.EML)} \longrightarrow \text{Deconstruct} \longrightarrow \text{
   - Targeted corporate department vulnerability ranking (Finance, HR, Executive/VIP, IT/Engineering).
   - Top attack vectors, delivery techniques, and strategic risk mitigation recommendations.
   - Formatted export in both structured JSON and GitHub-flavored executive Markdown.
+
+### 19. Golden Corpus Benchmark & Latency Evaluation Engine
+- Automated detection quality evaluation against labeled benign and weaponized phishing corpora:
+  - Binary **Confusion Matrix** calculation (`TP`, `FP`, `TN`, `FN`) with Accuracy, Precision, Recall (TPR), F1-Score, and False Positive Rate.
+  - High-resolution pipeline latency profiling (`Min`, `Mean`, `P50`, `P95`, `P99`, `Max` ms) and throughput (`emails/sec`).
+  - Exportable GitHub-flavored Markdown and structured JSON benchmark reports.
+
+### 20. Autonomous Policy-Driven SOAR Playbook Orchestrator
+- End-to-end automated incident response coordinator governed by configurable `ResponsePolicy` score thresholds:
+  - Enriches detections with offline AI Cognitive Intent triage.
+  - Automatically opens Tier-2/3 SOC Cases (`CaseManager`), quarantines malicious URLs/domains/hashes, transitions cases to `CONTAINED`, and generates multi-platform M365/GAM/EDR/Firewall containment scripts.
+  - Supports safe **Dry-Run Simulation** (`--dry-run`) and **Live Execution** (`--execute`) with a step-by-step timestamped audit trail.
 
 ---
 
@@ -370,7 +384,22 @@ phishguard report shift-handoff --outgoing "Alice-Lead" --incoming "Bob-Lead" --
 phishguard report executive --period "Last 30 Days" --output ciso_briefing.md
 ```
 
-### 21. Production Container Deployment (Docker & Compose)
+### 21. Golden Corpus Benchmark & Confusion Matrix Evaluation
+```bash
+# Evaluate detection accuracy, confusion matrix, and P95 latency against golden corpus
+phishguard benchmark run --corpus samples --synthetic --output benchmark_report.md
+```
+
+### 22. Autonomous Policy-Driven SOAR Playbook Orchestration
+```bash
+# Simulate autonomous SOAR playbook execution (safe dry-run)
+phishguard orchestrate samples/phishing_account_alert.eml
+
+# Execute live case creation, IOC quarantine, and containment script generation
+phishguard orchestrate samples/phishing_account_alert.eml --execute --analyst "soar-bot"
+```
+
+### 23. Production Container Deployment (Docker & Compose)
 ```bash
 # Build and run API & Web Console
 docker-compose up -d phishguard-api
@@ -383,7 +412,7 @@ docker-compose --profile watcher up -d
 
 ## 🧪 Testing Suite
 
-PhishGuard SOC includes a comprehensive automated test suite with 141 unit, integration, and end-to-end tests:
+PhishGuard SOC includes a comprehensive automated test suite with 151 unit, integration, and end-to-end tests:
 
 ```bash
 pytest -v
@@ -409,7 +438,7 @@ tests/test_cli_api_session9.py::test_cli_report_shift_handoff_and_executive PASS
 tests/test_cli_api_session9.py::test_api_feeds_endpoints PASSED          [ 15%]
 tests/test_cli_api_session9.py::test_api_reports_endpoints PASSED        [ 16%]
 ...
-====================== 141 passed, 1 warning in 14.53s =======================
+====================== 151 passed, 1 warning in 14.40s =======================
 ```
 
 ---
@@ -458,8 +487,12 @@ phishguard/
 │       │   ├── models.py           # AlertConfig & WebhookType definitions
 │       │   └── dispatcher.py       # Slack, Discord, Teams & HMAC SOAR dispatcher
 │       ├── soar/                   # SOAR Playbook & Automated Remediation
-│       │   ├── models.py           # RemediationAction & RemediationPackage schemas
-│       │   └── generator.py        # M365 PowerShell, GAM, EDR KQL, Firewall scripts
+│       │   ├── models.py           # RemediationAction, ResponsePolicy, PlaybookExecutionResult
+│       │   ├── generator.py        # M365 PowerShell, GAM, EDR KQL, Firewall scripts
+│       │   └── orchestrator.py     # Autonomous policy-driven SOAR playbook orchestrator
+│       ├── benchmark/              # Golden Corpus Benchmark & Latency Profiler
+│       │   ├── models.py           # BenchmarkReport, ConfusionMatrix, LatencyMetrics
+│       │   └── runner.py           # Precision, Recall, F1 & P95 latency evaluation engine
 │       ├── siem/                   # Enterprise SIEM Event Forwarders
 │       │   ├── models.py           # SiemConfig, SiemTargetType, SiemForwardResult
 │       │   └── forwarder.py        # Splunk HEC, Elastic ECS 8.x, Azure Sentinel API
@@ -504,7 +537,7 @@ phishguard/
 │           ├── json_reporter.py    # SIEM-compatible JSON exporter
 │           ├── html_reporter.py    # Standalone executive HTML report
 │           └── executive.py        # SOC Shift Handoff & CISO Strategic Briefings
-├── tests/                          # Automated test suite (141 tests)
+├── tests/                          # Automated test suite (151 tests)
 └── samples/                        # Real-world test email corpus (5 samples)
 ```
 
