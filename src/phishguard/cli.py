@@ -16,6 +16,7 @@ import typer
 from phishguard import __version__
 from phishguard.ai import AiTriageEngine, AiTriageResult, EmailIntentEnum
 from phishguard.alerts import AlertConfig, AlertDispatcher, AlertWebhookType
+from phishguard.benchmark import BenchmarkReport, BenchmarkRunner
 from phishguard.cases import CaseManager, CaseSeverity, CaseStatus, SocCase
 from phishguard.feeds import (
     BlocklistExporter,
@@ -56,7 +57,8 @@ from phishguard.sandbox import UrlDetonator, UrlDetonationResult, DetonationVerd
 from phishguard.hunting import AttackGraphBuilder, CampaignClusterer, ThreatCampaign, AttackGraph
 from phishguard.siem import SiemConfig, SiemForwarder, SiemTargetType, SiemForwardResult
 from phishguard.soar.generator import RemediationEngine
-from phishguard.soar.models import PlatformType
+from phishguard.soar.models import PlatformType, PlaybookExecutionResult, ResponsePolicy
+from phishguard.soar.orchestrator import SoarOrchestrator
 from phishguard.storage.database import IncidentDatabase
 from phishguard.storage.models import IncidentQueryFilter
 from phishguard.watcher.imap_watcher import ImapMailboxWatcher
@@ -1356,6 +1358,102 @@ def report_executive(
         console.print(f"[bold green]✓ CISO Executive Briefing saved to:[/bold green] {output}\n")
     else:
         console.print(rendered)
+
+
+benchmark_app = typer.Typer(help="Golden corpus detection accuracy, confusion matrix & latency benchmarking.")
+app.add_typer(benchmark_app, name="benchmark")
+
+
+@benchmark_app.command(name="run")
+def benchmark_run(
+    corpus_dir: Path = typer.Option(Path("samples"), "--corpus", help="Directory of labeled .eml samples"),
+    include_synthetic: bool = typer.Option(True, "--synthetic/--no-synthetic", help="Include synthetic red-team lures"),
+    output: Optional[Path] = typer.Option(None, "--output", "-o", help="Write Markdown benchmark report to file"),
+    json_out: bool = typer.Option(False, "--json", help="Print structured JSON report"),
+):
+    """Run PhishGuard's Golden Corpus Benchmark to evaluate Precision, Recall, F1, and Latency."""
+    runner_engine = BenchmarkRunner()
+    report = runner_engine.run(corpus_dir=corpus_dir, include_synthetic=include_synthetic)
+
+    if output:
+        md = BenchmarkRunner.export_markdown(report)
+        output.write_text(md, encoding="utf-8")
+        console.print(f"[bold green]Benchmark report written to:[/bold green] {output}")
+
+    if json_out:
+        console.print_json(report.model_dump_json(indent=2))
+        return
+
+    cm = report.confusion_matrix
+    kpi_table = Table(title=f"PhishGuard Golden Corpus Benchmark ({report.run_id})", show_header=True, header_style="bold cyan")
+    kpi_table.add_column("Metric", style="bold")
+    kpi_table.add_column("Value", justify="right")
+
+    kpi_table.add_row("Total Evaluated Samples", str(report.total_samples))
+    kpi_table.add_row("Accuracy", f"[green]{report.accuracy * 100:.2f}%[/green]")
+    kpi_table.add_row("Precision", f"{report.precision * 100:.2f}%")
+    kpi_table.add_row("Recall (TPR)", f"{report.recall * 100:.2f}%")
+    kpi_table.add_row("F1-Score", f"[bold cyan]{report.f1_score * 100:.2f}%[/bold cyan]")
+    kpi_table.add_row("False Positive Rate", f"{report.false_positive_rate * 100:.2f}%")
+    kpi_table.add_row("Confusion Matrix (TP / FP / TN / FN)", f"{cm.true_positives} / {cm.false_positives} / {cm.true_negatives} / {cm.false_negatives}")
+    kpi_table.add_row("Mean / P95 Latency", f"{report.latency.mean_ms:.2f} ms / {report.latency.p95_ms:.2f} ms")
+    kpi_table.add_row("Throughput", f"{report.latency.throughput_eps:.2f} emails/sec")
+
+    console.print()
+    console.print(kpi_table)
+    console.print()
+
+
+@app.command(name="orchestrate")
+def orchestrate_incident(
+    eml_path: Path = typer.Argument(..., help="Path to the .eml file to orchestrate"),
+    execute: bool = typer.Option(False, "--execute", help="Execute live case creation & IOC quarantine (default is dry-run)"),
+    min_case_score: float = typer.Option(40.0, "--min-case-score", help="Minimum score to auto-open SOC case"),
+    min_quarantine_score: float = typer.Option(65.0, "--min-quarantine-score", help="Minimum score to auto-quarantine IOCs"),
+    analyst: str = typer.Option("soar-automation", "--analyst", help="Assigned analyst / automation identity"),
+    json_out: bool = typer.Option(False, "--json", help="Print structured JSON execution audit trail"),
+):
+    """Run autonomous policy-driven SOAR playbook orchestration on a suspicious email."""
+    if not eml_path.exists():
+        console.print(f"[bold red]Error:[/bold red] File not found: {eml_path}")
+        raise typer.Exit(code=1)
+
+    parser = EmlParser()
+    parsed = parser.parse_file(eml_path)
+    scan_result = asyncio.run(_run_analysis(parsed, offline=True))
+
+    policy = ResponsePolicy(
+        min_score_for_case=min_case_score,
+        min_score_for_quarantine=min_quarantine_score,
+        dry_run=not execute,
+        assigned_analyst=analyst,
+    )
+    orchestrator = SoarOrchestrator()
+    exec_res = orchestrator.execute(scan_result, policy=policy, parsed_email=parsed)
+
+    if json_out:
+        console.print_json(exec_res.model_dump_json(indent=2))
+        return
+
+    mode_badge = "[yellow]DRY-RUN[/yellow]" if exec_res.dry_run else "[red]LIVE EXECUTION[/red]"
+    console.print(f"\n[bold cyan]PhishGuard Autonomous SOAR Orchestrator[/bold cyan] ({exec_res.execution_id}) — {mode_badge}")
+    console.print(f"• Subject: [bold]{exec_res.subject}[/bold] | Score: [yellow]{exec_res.phish_score}/100[/yellow] ({exec_res.verdict})")
+    console.print(f"• Overall Status: [bold green]{exec_res.overall_status}[/bold green] | Case ID: {exec_res.case_id or 'None'}")
+
+    step_table = Table(title="SOAR Playbook Execution Audit Trail", show_header=True, header_style="bold cyan")
+    step_table.add_column("#", justify="right", style="dim")
+    step_table.add_column("Action Step", style="bold")
+    step_table.add_column("Status", justify="center")
+    step_table.add_column("Target", style="cyan")
+    step_table.add_column("Detail")
+
+    for st in exec_res.steps:
+        color = "green" if st.status == "EXECUTED" else ("yellow" if st.status == "DRY_RUN" else "dim")
+        step_table.add_row(str(st.step_id), st.action_name, f"[{color}]{st.status}[/{color}]", st.target, st.detail)
+
+    console.print()
+    console.print(step_table)
+    console.print()
 
 
 @app.command(name="version")

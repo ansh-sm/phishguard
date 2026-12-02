@@ -37,6 +37,8 @@ from phishguard.reporters.executive import (
 from phishguard.server.dashboard import DASHBOARD_HTML
 from phishguard.hunting import AttackGraphBuilder, CampaignClusterer, ThreatCampaign, AttackGraph
 from phishguard.siem import SiemConfig, SiemForwarder, SiemForwardResult
+from phishguard.benchmark import BenchmarkReport, BenchmarkRunner
+from phishguard.soar import PlaybookExecutionResult, ResponsePolicy, SoarOrchestrator
 from phishguard.soar.generator import RemediationEngine
 from phishguard.soar.models import PlatformType, RemediationPackage
 from phishguard.storage.database import IncidentDatabase
@@ -465,3 +467,41 @@ async def get_ciso_executive_briefing(
         md = ExecutiveReporter.export_ciso_briefing_markdown(briefing)
         return Response(content=md, media_type="text/markdown")
     return briefing
+
+
+@app.post("/api/benchmark/run", response_model=BenchmarkReport)
+async def run_detection_benchmark(
+    include_synthetic: bool = Query(True),
+    format: str = Query("json"),
+):
+    """Execute PhishGuard Golden Corpus Benchmark and return accuracy, confusion matrix & latency."""
+    runner_engine = BenchmarkRunner()
+    report = runner_engine.run(corpus_dir=Path("samples"), include_synthetic=include_synthetic)
+    if format.lower() == "markdown":
+        md = BenchmarkRunner.export_markdown(report)
+        return Response(content=md, media_type="text/markdown")
+    return report
+
+
+@app.post("/api/orchestrate", response_model=PlaybookExecutionResult)
+async def orchestrate_email_playbook(
+    file: UploadFile = File(...),
+    dry_run: bool = Query(True),
+    min_case_score: float = Query(40.0),
+    min_quarantine_score: float = Query(65.0),
+    analyst: str = Query("soar-automation"),
+):
+    """Upload a .eml file and run autonomous policy-driven SOAR playbook orchestration."""
+    content = await file.read()
+    parser = EmlParser()
+    parsed = parser.parse_bytes(content, file_path=file.filename or "upload.eml")
+    scan_result = await _run_analysis(parsed, offline=True)
+
+    policy = ResponsePolicy(
+        min_score_for_case=min_case_score,
+        min_score_for_quarantine=min_quarantine_score,
+        dry_run=dry_run,
+        assigned_analyst=analyst,
+    )
+    orchestrator = SoarOrchestrator()
+    return orchestrator.execute(scan_result, policy=policy, parsed_email=parsed)
