@@ -186,6 +186,8 @@ DASHBOARD_HTML = """<!DOCTYPE html>
       <button class="tab-btn" onclick="switchTab('tabCases')">📋 SOC Cases</button>
       <button class="tab-btn" onclick="switchTab('tabFeeds')">🌐 Threat Feeds</button>
       <button class="tab-btn" onclick="switchTab('tabReports')">📊 Shift & CISO</button>
+      <button class="tab-btn" onclick="switchTab('tabBenchmark')">🎯 Benchmark</button>
+      <button class="tab-btn" onclick="switchTab('tabOrchestrator')">🤖 SOAR Orchestrator</button>
     </div>
 
     <!-- Tab 1: Overview -->
@@ -576,6 +578,50 @@ DASHBOARD_HTML = """<!DOCTYPE html>
             <pre id="cisoBriefingPreview" style="background: var(--bg-base); padding: 10px; border-radius: 6px; font-size: 12px; max-height: 220px; overflow-y: auto; color: var(--text-primary); font-family: monospace;">Click Generate to compile CISO Strategic Threat Briefing.</pre>
           </div>
         </div>
+      </div>
+    </div>
+
+    <!-- Tab 16: Golden Corpus Benchmark & Confusion Matrix -->
+    <div id="tabBenchmark" class="tab-content">
+      <div class="card" style="border-left: 4px solid var(--accent);">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-wrap: wrap; gap: 10px;">
+          <h4 style="color: var(--accent); margin: 0;">Golden Corpus Detection Benchmark &amp; Confusion Matrix</h4>
+          <button class="btn" onclick="runDetectionBenchmark()" style="background: var(--accent); color: #0b0f19; font-weight: 700;">Run Live Benchmark</button>
+        </div>
+        <div id="benchmarkKpis" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px;">
+          <div style="background: var(--bg-surface-elevated); padding: 12px; border-radius: 6px;">
+            <div style="font-size: 11px; color: var(--text-secondary);">Accuracy</div>
+            <div id="benchAccuracy" style="font-size: 20px; font-weight: 700; color: var(--success);">--</div>
+          </div>
+          <div style="background: var(--bg-surface-elevated); padding: 12px; border-radius: 6px;">
+            <div style="font-size: 11px; color: var(--text-secondary);">Precision / Recall</div>
+            <div id="benchPrecRec" style="font-size: 18px; font-weight: 700; color: #38bdf8;">--</div>
+          </div>
+          <div style="background: var(--bg-surface-elevated); padding: 12px; border-radius: 6px;">
+            <div style="font-size: 11px; color: var(--text-secondary);">F1-Score</div>
+            <div id="benchF1" style="font-size: 20px; font-weight: 700; color: var(--accent);">--</div>
+          </div>
+          <div style="background: var(--bg-surface-elevated); padding: 12px; border-radius: 6px;">
+            <div style="font-size: 11px; color: var(--text-secondary);">Mean / P95 Latency</div>
+            <div id="benchLatency" style="font-size: 18px; font-weight: 700; color: var(--text-primary);">--</div>
+          </div>
+        </div>
+        <pre id="benchmarkOutput" style="background: var(--bg-base); padding: 12px; border-radius: 6px; font-size: 12px; max-height: 280px; overflow-y: auto; color: var(--text-primary); font-family: monospace;">Click "Run Live Benchmark" to evaluate PhishGuard against the labeled golden corpus.</pre>
+      </div>
+    </div>
+
+    <!-- Tab 17: Autonomous SOAR Playbook Orchestrator -->
+    <div id="tabOrchestrator" class="tab-content">
+      <div class="card" style="border-left: 4px solid #f59e0b;">
+        <h4 style="color: #f59e0b; margin-bottom: 12px;">Autonomous Policy-Driven SOAR Playbook Orchestrator</h4>
+        <div style="display: flex; gap: 10px; align-items: center; margin-bottom: 12px; flex-wrap: wrap;">
+          <input id="orchFileInput" type="file" accept=".eml" style="padding: 6px; background: var(--bg-base); border: 1px solid var(--border-color); color: var(--text-primary); border-radius: 4px; font-size: 12px;">
+          <label style="font-size: 12px; color: var(--text-secondary); display: flex; align-items: center; gap: 6px;">
+            <input id="orchDryRunCheck" type="checkbox" checked> Dry-Run Simulation
+          </label>
+          <button class="btn" onclick="runSoarOrchestration()" style="background: #f59e0b; color: #0b0f19; font-weight: 700;">Execute Playbook</button>
+        </div>
+        <pre id="orchestratorOutput" style="background: var(--bg-base); padding: 12px; border-radius: 6px; font-size: 12px; max-height: 280px; overflow-y: auto; color: var(--text-primary); font-family: monospace;">Select a .eml sample and click "Execute Playbook" to view the audited SOAR execution steps.</pre>
       </div>
     </div>
   </div>
@@ -1365,6 +1411,44 @@ async function generateCisoBriefing() {
     pre.innerText = text;
   } catch (err) {
     pre.innerText = 'Error compiling executive briefing: ' + err.message;
+  }
+}
+
+// Tab 16: Golden Corpus Benchmark
+async function runDetectionBenchmark() {
+  const pre = document.getElementById('benchmarkOutput');
+  pre.innerText = 'Running PhishGuard Golden Corpus Benchmark...';
+  try {
+    const resp = await fetch('/api/benchmark/run?include_synthetic=true', { method: 'POST' });
+    const data = await resp.json();
+    document.getElementById('benchAccuracy').innerText = (data.accuracy * 100).toFixed(1) + '%';
+    document.getElementById('benchPrecRec').innerText = (data.precision * 100).toFixed(0) + '% / ' + (data.recall * 100).toFixed(0) + '%';
+    document.getElementById('benchF1').innerText = (data.f1_score * 100).toFixed(1) + '%';
+    document.getElementById('benchLatency').innerText = data.latency.mean_ms.toFixed(1) + 'ms / ' + data.latency.p95_ms.toFixed(1) + 'ms';
+    pre.innerText = JSON.stringify(data, null, 2);
+  } catch (err) {
+    pre.innerText = 'Error running benchmark: ' + err.message;
+  }
+}
+
+// Tab 17: Autonomous SOAR Playbook Orchestrator
+async function runSoarOrchestration() {
+  const fileInput = document.getElementById('orchFileInput');
+  const dryRun = document.getElementById('orchDryRunCheck').checked;
+  const pre = document.getElementById('orchestratorOutput');
+  if (!fileInput.files || !fileInput.files.length) {
+    pre.innerText = 'Please select a .eml file first.';
+    return;
+  }
+  pre.innerText = 'Executing Autonomous SOAR Playbook...';
+  try {
+    const formData = new FormData();
+    formData.append('file', fileInput.files[0]);
+    const resp = await fetch(`/api/orchestrate?dry_run=${dryRun}`, { method: 'POST', body: formData });
+    const data = await resp.json();
+    pre.innerText = JSON.stringify(data, null, 2);
+  } catch (err) {
+    pre.innerText = 'Error executing SOAR orchestrator: ' + err.message;
   }
 }
 </script>
