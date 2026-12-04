@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "phishguard"
-version = "0.1.0"
+version = "1.0.0"
 description = "Enterprise-grade automated email phishing detection and threat intelligence triage platform."
 readme = "README.md"
 authors = [
@@ -40,3 +40,4 @@ where = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"

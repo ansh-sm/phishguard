@@ -2,7 +2,8 @@
 ### Enterprise-Grade Automated Phishing Detection & Threat Intelligence Platform
 
 [![Python Version](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13%20%7C%203.14-blue.svg)](https://www.python.org/)
-[![Tests Passing](https://img.shields.io/badge/tests-151%20passed-brightgreen.svg)]()
+[![Release](https://img.shields.io/badge/release-v1.0.0-brightgreen.svg)](CHANGELOG.md)
+[![Tests Passing](https://img.shields.io/badge/tests-155%20passed-brightgreen.svg)]()
 [![Type Checked](https://img.shields.io/badge/types-strict%20pydantic%20v2-blueviolet.svg)]()
 [![Benchmark](https://img.shields.io/badge/benchmark-Confusion%20Matrix%20%26%20Latency-brightgreen.svg)]()
 [![Autonomous SOAR](https://img.shields.io/badge/SOAR-Autonomous%20Playbook%20Orchestrator-orange.svg)]()
@@ -399,7 +400,14 @@ phishguard orchestrate samples/phishing_account_alert.eml
 phishguard orchestrate samples/phishing_account_alert.eml --execute --analyst "soar-bot"
 ```
 
-### 23. Production Container Deployment (Docker & Compose)
+### 23. Platform Diagnostics & Operational Readiness
+```bash
+# Verify runtime, dependencies, YAML rules, corpus samples, and SQLite WAL storage
+phishguard doctor
+phishguard doctor --json
+```
+
+### 24. Production Container Deployment (Docker & Compose)
 ```bash
 # Build and run API & Web Console
 docker-compose up -d phishguard-api
@@ -412,7 +420,7 @@ docker-compose --profile watcher up -d
 
 ## 🧪 Testing Suite
 
-PhishGuard SOC includes a comprehensive automated test suite with 151 unit, integration, and end-to-end tests:
+PhishGuard SOC includes a comprehensive automated test suite with 155 unit, integration, and end-to-end tests:
 
 ```bash
 pytest -v
@@ -438,7 +446,7 @@ tests/test_cli_api_session9.py::test_cli_report_shift_handoff_and_executive PASS
 tests/test_cli_api_session9.py::test_api_feeds_endpoints PASSED          [ 15%]
 tests/test_cli_api_session9.py::test_api_reports_endpoints PASSED        [ 16%]
 ...
-====================== 151 passed, 1 warning in 14.40s =======================
+====================== 155 passed, 1 warning in 14.32s =======================
 ```
 
 ---
@@ -460,6 +468,7 @@ phishguard/
 │   └── phishguard/
 │       ├── __init__.py
 │       ├── cli.py                  # Typer / Rich SOC CLI interface
+│       ├── diagnostics.py          # Platform readiness & SQLite WAL health checks
 │       ├── models/                 # Pydantic v2 schemas
 │       │   ├── email.py            # RFC 5322 models, ReceivedHop, AuthResults
 │       │   ├── forensics.py        # UrlArtifact, AttachmentArtifact, Quishing
@@ -537,7 +546,7 @@ phishguard/
 │           ├── json_reporter.py    # SIEM-compatible JSON exporter
 │           ├── html_reporter.py    # Standalone executive HTML report
 │           └── executive.py        # SOC Shift Handoff & CISO Strategic Briefings
-├── tests/                          # Automated test suite (151 tests)
+├── tests/                          # Automated test suite (155 tests)
 └── samples/                        # Real-world test email corpus (5 samples)
 ```
 
