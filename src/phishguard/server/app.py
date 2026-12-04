@@ -10,6 +10,7 @@ from pydantic import BaseModel
 
 from phishguard import __version__
 from phishguard.cli import _run_analysis
+from phishguard.diagnostics import SystemDiagnostics, SystemHealthReport
 from phishguard.ai import AiTriageEngine, AiTriageRequest, AiTriageResult
 from phishguard.forensics.dns_validator import DnsPolicyValidator, DomainDnsInspection
 from phishguard.forensics.iocs import IOCExporter, IOCExtractor
@@ -505,3 +506,9 @@ async def orchestrate_email_playbook(
     )
     orchestrator = SoarOrchestrator()
     return orchestrator.execute(scan_result, policy=policy, parsed_email=parsed)
+
+
+@app.get("/api/doctor", response_model=SystemHealthReport)
+async def get_system_diagnostics():
+    """Run non-destructive platform diagnostics and operational readiness checks."""
+    return SystemDiagnostics.run_all()

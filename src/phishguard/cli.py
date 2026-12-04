@@ -14,6 +14,7 @@ from rich.table import Table
 import typer
 
 from phishguard import __version__
+from phishguard.diagnostics import SystemDiagnostics
 from phishguard.ai import AiTriageEngine, AiTriageResult, EmailIntentEnum
 from phishguard.alerts import AlertConfig, AlertDispatcher, AlertWebhookType
 from phishguard.benchmark import BenchmarkReport, BenchmarkRunner
@@ -1453,6 +1454,33 @@ def orchestrate_incident(
 
     console.print()
     console.print(step_table)
+    console.print()
+
+
+@app.command(name="doctor")
+def doctor(
+    json_out: bool = typer.Option(False, "--json", help="Output diagnostics in structured JSON"),
+):
+    """Run platform diagnostics and operational readiness checks across all PhishGuard subsystems."""
+    report = SystemDiagnostics.run_all()
+    if json_out:
+        console.print_json(report.model_dump_json(indent=2))
+        return
+
+    status_color = "green" if report.overall_status == "HEALTHY" else ("yellow" if report.overall_status == "DEGRADED" else "red")
+    console.print(f"\n[bold cyan]PhishGuard SOC Platform Diagnostics[/bold cyan] v{report.version} — [{status_color}]{report.overall_status}[/{status_color}]")
+
+    table = Table(title="Subsystem Readiness Matrix", show_header=True, header_style="bold cyan")
+    table.add_column("Subsystem", style="bold")
+    table.add_column("Status", justify="center")
+    table.add_column("Detail")
+
+    for chk in report.checks:
+        c_col = "green" if chk.status == "PASS" else ("yellow" if chk.status == "WARN" else "red")
+        table.add_row(chk.component, f"[{c_col}]{chk.status}[/{c_col}]", chk.detail)
+
+    console.print()
+    console.print(table)
     console.print()
 
 
