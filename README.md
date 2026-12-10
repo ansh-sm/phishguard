@@ -1,556 +1,213 @@
-# PhishGuard SOC 🛡️
-### Enterprise-Grade Automated Phishing Detection & Threat Intelligence Platform
+# PhishGuard
 
-[![Python Version](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13%20%7C%203.14-blue.svg)](https://www.python.org/)
+Automated email phishing triage, forensic analysis, and threat intelligence toolkit for security operations.
+
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13%20%7C%203.14-blue.svg)](https://www.python.org/)
 [![Release](https://img.shields.io/badge/release-v1.0.0-brightgreen.svg)](CHANGELOG.md)
-[![Tests Passing](https://img.shields.io/badge/tests-155%20passed-brightgreen.svg)]()
-[![Type Checked](https://img.shields.io/badge/types-strict%20pydantic%20v2-blueviolet.svg)]()
-[![Benchmark](https://img.shields.io/badge/benchmark-Confusion%20Matrix%20%26%20Latency-brightgreen.svg)]()
-[![Autonomous SOAR](https://img.shields.io/badge/SOAR-Autonomous%20Playbook%20Orchestrator-orange.svg)]()
-[![MITRE ATT&CK](https://img.shields.io/badge/MITRE%20ATT%26CK-v14%20Enterprise-red.svg)]()
-[![Threat Feeds](https://img.shields.io/badge/threat%20intel-Automated%20Feed%20Ingestion-teal.svg)]()
-[![CISO Reports](https://img.shields.io/badge/reports-Shift%20Handoff%20%26%20CISO-orange.svg)]()
-[![URL Sandbox](https://img.shields.io/badge/sandbox-Headless%20DOM%20Detonation-red.svg)]()
-[![Case Management](https://img.shields.io/badge/SOC-Case%20Management%20Queue-blue.svg)]()
-[![AI Triage](https://img.shields.io/badge/AI%20Triage-NLP%20%26%20Cognitive%20Intent-purple.svg)]()
-[![DNS Resolver](https://img.shields.io/badge/forensics-Live%20SPF%2FDMARC%20Audit-teal.svg)]()
-[![STIX 2.1](https://img.shields.io/badge/OASIS-STIX%202.1%20Compliant-orange.svg)]()
-[![Detection Rules](https://img.shields.io/badge/rules-Sigma%2FYARA%20YAML-purple.svg)]()
-[![SOAR Engine](https://img.shields.io/badge/SOAR-M365%20%7C%20GAM%20%7C%20EDR%20%7C%20Firewall-blue.svg)]()
-[![SIEM Streaming](https://img.shields.io/badge/SIEM-Splunk%20%7C%20Elastic%20%7C%20Sentinel-blue.svg)]()
-[![Attack Graph](https://img.shields.io/badge/hunting-Mermaid%20%26%20Campaigns-orange.svg)]()
-[![YARA Inspection](https://img.shields.io/badge/forensics-YARA%20Binary%20Scanner-darkred.svg)]()
-[![Threat Hunting](https://img.shields.io/badge/hunting-SQLite%20WAL%20Engine-teal.svg)]()
-[![Alerts](https://img.shields.io/badge/alerts-Slack%20%7C%20Discord%20%7C%20Teams%20%7C%20SOAR-blue.svg)]()
-[![Docker](https://img.shields.io/badge/docker-ready-2496ED.svg)]()
-[![FastAPI](https://img.shields.io/badge/dashboard-FastAPI%20%2B%20Web%20UI-teal.svg)]()
-[![License](https://img.shields.io/badge/license-MIT-green.svg)]()
+[![Tests](https://img.shields.io/badge/tests-155%20passed-brightgreen.svg)]()
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-**PhishGuard SOC** is an enterprise-grade, modular email security and digital forensics engine designed to mirror the workflow of a Tier-2/Tier-3 Security Operations Center (SOC) incident responder:
-
-$$\text{Ingest (.EML)} \longrightarrow \text{Deconstruct} \longrightarrow \text{Forensic Analysis} \longrightarrow \text{Threat Intel Enrichment} \longrightarrow \text{Scoring \& Verdict} \longrightarrow \text{SOC Playbook}$$
+PhishGuard parses raw `.eml` messages, inspects headers, URLs, QR codes, and attachments, enriches indicators against threat intelligence feeds, scores risk across multiple vectors, and outputs actionable triage reports, SIEM events, and containment playbooks.
 
 ---
 
-## 🚀 Key Architectural Capabilities
+## Features
 
-### 1. RFC 5322 & RFC 2045 Ingestion Engine
-- Policy-driven, authentic parsing of message structures, headers, and multi-part trees (`multipart/alternative`, `multipart/mixed`, `multipart/related`).
-- Recursive unpacking of nested forwarded messages (`message/rfc822`).
-- Character encoding normalization with fallback decoders (UTF-8, Latin-1, CP1252).
-- Automatic extraction and multi-hash calculation (MD5, SHA1, SHA256) for all attachments.
-
-### 2. Header & Routing Forensics
-- **Reverse Received Hop Traversal**: Reconstructs MTA transfer chains in chronological order (Sender ➔ Recipient MX), extracting transmitting hostnames, client IPs, protocols, and hop transit latency.
-- **Network Boundary Classification**: Accurately classifies IPs as RFC 1918 (Private/Internal) vs. Public Internet egress IPs.
-- **Authentication Analysis**: Comprehensive parsing of `Authentication-Results` and `Received-SPF` headers (SPF, DKIM, and DMARC enforcement policies).
-- **Impersonation & Brand Protection**:
-  - Levenshtein distance typosquatting detector against high-target enterprise brands (PayPal, Microsoft, Google, Apple, Amazon, Netflix, banks).
-  - Unicode Homoglyph detection (Cyrillic/Greek lookalikes) and Punycode (`xn--`) domain spoofing.
-  - Display name vs. Envelope address mismatch identification.
-  - `Reply-To` and `Return-Path` disparity tracking.
-
-### 3. URL Deception & De-obfuscation Engine
-- Automatic URL defanging (`hxxp[s]://...`, `[.]`, `[@]`) and refanging for secure analyst triage.
-- **Hyperlink Deception Checks**: Identifies discrepancies where anchor text visually displays a legitimate domain while the underlying `href` points to a credential harvesting server or IP host.
-- **Obfuscation Detection**: Hex/percent decoding, IP-literal host detection, URL shortener unmasking, and credential-embedded syntax (`user:pass@host`).
-- **Shannon Entropy Calculation**: Identifies high-entropy domains generated by Domain Generation Algorithms (DGA).
-
-### 4. Quishing (QR Code Phishing) Detector
-- Detects emerging Quishing attack vectors by correlating urgency prompts and MFA update lures with embedded QR code images in HTML DOM and attachments.
-
-### 5. Attachment Deep Forensics
-- **Magic Byte Inspection**: Verifies true file signatures against declared MIME types to catch disguised executables (`MZ` Windows PE files disguised as `.pdf`).
-- **Double Extension Detection**: Identifies deceptive names such as `invoice.pdf.exe` or `statement.xlsx.vbs`.
-- **Archive Inspection**: Inspects ZIP archive contents in-memory without detonation on disk.
-- **Macro Scanning**: Scans Office documents for weaponized VBA macro streams (`vbaProject.bin`, `AutoOpen`, `Workbook_Open`).
-
-### 6. Threat Intelligence Pipeline (Async & Resilient)
-- Asynchronous lookups against **URLhaus (Abuse.ch)** and **PhishTank**.
-- **Persistent SQLite Cache with TTL**: Prevents rate-limiting bottlenecks and enables instantaneous repeat lookups.
-- **Air-Gapped / Offline Mode**: Complete analysis execution without external network calls via `--offline`.
-
-### 7. Multi-Vector Scoring & Reporting
-- Weighted heuristic matrix (0–100) aggregating Header, URL/Intel, Attachment, and Content risk vectors.
-- Automated generation of a plain-English SOC analyst explanation and immediate containment playbook.
-- Rich terminal UI, SIEM-compatible JSON (Splunk/Elastic/Sentinel), and self-contained executive HTML incident reports.
-
-### 8. SOAR Incident Remediation Engine
-- Automated production remediation playbooks tailored across enterprise operational tiers:
-  - **Microsoft 365 Exchange Online**: PowerShell `New-ComplianceSearch`, `New-ComplianceSearchAction -Purge -PurgeType HardDelete`, and Tenant Allow/Block List (TABL) rules.
-  - **Google Workspace**: Google Apps Manager (`gam`) tenant-wide purge scripts and Gmail content compliance filters.
-  - **Endpoint Detection & Response (EDR)**: Microsoft Defender for Endpoint Advanced Hunting KQL queries and CrowdStrike Falcon Event Search queries.
-  - **Perimeter Defenses**: Palo Alto Networks CLI block rules, Cisco ASA access-list drop directives, and BIND9 RPZ DNS sinkhole zones.
-
-### 9. Binary YARA Signature Scanner
-- In-memory regex and byte-sequence scanning for malicious payload characteristics:
-  - Disguised Portable Executables (MZ header + PE signature validation).
-  - Suspicious Windows API imports for shellcode injection (`VirtualAlloc`, `WriteProcessMemory`, `CreateRemoteThread`).
-  - Obfuscated PowerShell execution cradles (`-EncodedCommand`, `FromBase64String`, `DownloadString`, `IEX`).
-  - Malicious PDF embedded actions (`/JavaScript`, `/Launch`, `/OpenAction`).
-  - Weaponized Office VBA auto-exec routines (`AutoOpen`, `Document_Open`, `Workbook_Open`).
-  - Dangerous LNK shortcut stagers (`powershell.exe`, `cmd.exe /c`).
-
-### 10. SOC Threat Hunting Database
-- Embedded, zero-maintenance SQLite incident database with Write-Ahead Logging (WAL) and automated multi-index optimization.
-- Retrospective hunting across historical email incidents by sender domain, originating IP, file SHA-256 hash, MITRE technique, and custom full-text query.
-- Instant SOC telemetry computation for phishing trends, high-risk origin IPs, and top targeted mailboxes.
-
-### 11. Enterprise SIEM Streaming Forwarders
-- Real-time HTTP incident streaming to enterprise security data platforms:
-  - **Splunk HEC**: Formatted JSON event stream with index routing, custom sourcetypes (`phishguard:threat`), and token authorization.
-  - **Elasticsearch (ECS 8.x)**: Full Elastic Common Schema event mapping (`@timestamp`, `event.category`, `threat.indicator`, `threat.technique`, `email.from`).
-  - **Microsoft Sentinel**: Azure Log Analytics HTTP Data Collector API integration with RFC 1123 date signing and HMAC-SHA256 SharedKey authentication.
-  - **Generic Webhook / SOAR**: Signed JSON payload forwarding for SOAR platform ingestion.
-
-### 12. Campaign Clustering & Relational Attack Graph
-- Multi-vector correlation algorithm that clusters historical email incidents into coordinated threat campaigns:
-  - Infrastructure pivots: originating IP `/24` subnets, shared payload hashes, and lookalike domain patterns.
-  - Real-time calculation of campaign blast radius, victim count, and combined adversary risk score.
-
-### 13. AI / LLM Phishing Intent & Cognitive Triage Engine
-- Real-time semantic analysis classifying adversarial lures across 10 granular intent categories:
-  - `CREDENTIAL_HARVEST`, `FINANCIAL_FRAUD_BEC`, `INVOICE_FRAUD`, `COERCION_URGENCY`, `PAYROLL_DIVERT`, `TECH_SUPPORT_LURE`, `LEGAL_THREAT`, `EXTORTION_BLACKMAIL`, `BENIGN_TRANSACTIONAL`, `BENIGN_MARKETING`.
-- Cognitive bias and social engineering exploitation detection:
-  - Artificial time pressure, authority impersonation, fear of negative consequences, greed/false rewards, curiosity baits, and procedural override prompts.
-- Quantitative Urgency Index (0.0 to 1.0) and VIP/Executive Impersonation Risk Score.
-- Dual-mode architecture: zero-external-dependency offline linguistic matrices or cloud LLM completion (Gemini).
-
-### 14. Authoritative Live DNS & SPF/DMARC Policy Resolver
-- Deep DNS-level domain validation without external C-extension dependencies:
-  - Authoritative SPF (`v=spf1`) record extraction and RFC mechanism parsing (`ip4`, `ip6`, `include`, `all`) with exact CIDR network matching.
-  - DMARC (`v=DMARC1`) policy enforcement inspection (`p=reject`, `p=quarantine`, `p=none`, `pct`, `rua`).
-  - Active detection of exploitable domain misconfigurations (e.g. permissive `+all`, missing DMARC enforcement, missing MX records).
-
-### 15. Dynamic URL Detonation Sandbox & DOM Analysis
-- Headless detonation and DOM inspection of untrusted links extracted from suspicious emails:
-  - Recursive HTTP redirect chain tracking (301, 302, 307, 308) and client-side HTML `<meta http-equiv="refresh">` redirection.
-  - Interactive DOM form analysis identifying credential harvesting password input fields (`<input type="password">`) and cross-origin credential exfiltration targets (`action="http://attacker.host/drop.php"`).
-  - Phishing Brand Kit Clone detector (identifies unauthorized Microsoft, Google, PayPal, Apple, and DocuSign login templates hosted on non-whitelisted domains).
-  - Obfuscated dynamic JavaScript execution (`eval`, `unescape`, `String.fromCharCode`) and concealed zero-size/hidden iframe detection.
-
-### 16. Enterprise SOC Incident Case Management Queue
-- Comprehensive incident ticketing and triage workflow mirroring Tier-2/Tier-3 SOC operations:
-  - Automated case creation (`CASE-YYYYMMDD-XXXX`) from email scans with severity calculation and linked IOC artifacts.
-  - Case lifecycle progression (`NEW` ➔ `IN_TRIAGE` ➔ `CONTAINED` ➔ `CLOSED_MALICIOUS` / `CLOSED_FALSE_POSITIVE`).
-  - Real-time investigation timeline, analyst hypothesis logging, and IOC quarantine tracking.
-  - Multi-format case dossier export in formatted Markdown and structured JSON.
-
-### 17. Threat Intelligence Feeds & Security Blocklist Exporter
-- Automated ingestion of community and commercial threat intelligence feeds (Abuse.ch URLhaus CSV, OpenPhish line feeds, and custom threat feeds).
-- Real-time indicator extraction and normalization across Domains, URLs, IP addresses, and SHA-256 hashes with confidence scoring and threat tags.
-- High-performance SQLite WAL indicator storage supporting exact lookup, substring searches, and telemetry reporting.
-- Multi-format enterprise security blocklist export:
-  - **BIND9 / Unbound RPZ** (Response Policy Zone `CNAME .` DNS sinkholing).
-  - **Snort / Suricata NIDS** alert rules with customizable SIDs.
-  - **Palo Alto Networks External Dynamic Lists (EDL)** for IPs and URLs.
-  - **MISP JSON** threat intelligence event bundles.
-
-### 18. SOC Shift Handoff & CISO Strategic Executive Briefing Engine
-- **Operational Shift Handoff Dossiers**: Automated generation of comprehensive shift handover reports for Tier-2/Tier-3 SOC leads:
-  - Shift telemetry metrics (ingestion volume, malicious/benign ratio, critical threats).
-  - Active investigation queue status (open, in-triage, contained, and closed cases).
-  - Active adversary campaign clusters and critical pending handoff checklist items.
-- **Board-Level CISO Strategic Threat Briefings**:
-  - Organization-wide threat posture calculation and prevented financial loss estimation (calculated from stopped BEC wire fraud, credential compromises, and ransomware stagers).
-  - Targeted corporate department vulnerability ranking (Finance, HR, Executive/VIP, IT/Engineering).
-  - Top attack vectors, delivery techniques, and strategic risk mitigation recommendations.
-  - Formatted export in both structured JSON and GitHub-flavored executive Markdown.
-
-### 19. Golden Corpus Benchmark & Latency Evaluation Engine
-- Automated detection quality evaluation against labeled benign and weaponized phishing corpora:
-  - Binary **Confusion Matrix** calculation (`TP`, `FP`, `TN`, `FN`) with Accuracy, Precision, Recall (TPR), F1-Score, and False Positive Rate.
-  - High-resolution pipeline latency profiling (`Min`, `Mean`, `P50`, `P95`, `P99`, `Max` ms) and throughput (`emails/sec`).
-  - Exportable GitHub-flavored Markdown and structured JSON benchmark reports.
-
-### 20. Autonomous Policy-Driven SOAR Playbook Orchestrator
-- End-to-end automated incident response coordinator governed by configurable `ResponsePolicy` score thresholds:
-  - Enriches detections with offline AI Cognitive Intent triage.
-  - Automatically opens Tier-2/3 SOC Cases (`CaseManager`), quarantines malicious URLs/domains/hashes, transitions cases to `CONTAINED`, and generates multi-platform M365/GAM/EDR/Firewall containment scripts.
-  - Supports safe **Dry-Run Simulation** (`--dry-run`) and **Live Execution** (`--execute`) with a step-by-step timestamped audit trail.
+- **Email & Header Forensics**: RFC 5322/2045 MIME parsing, reverse `Received:` hop traversal with latency deltas, RFC 1918 vs. public IP classification, SPF/DKIM/DMARC evaluation, live DNS policy audits, display-name mismatch detection, Punycode/homoglyph checks, and Levenshtein brand typosquatting detection.
+- **URL, Quishing & DOM Analysis**: URL defanging/refanging, anchor-text vs. `href` mismatch detection, IP-literal and encoded-URL unwrapping, Shannon entropy scoring, QR code (quishing) detection, and a headless URL sandbox for redirect chains and credential-harvesting forms.
+- **Attachment & Binary Inspection**: Magic-byte vs. MIME verification, double-extension checks, in-memory ZIP inspection, VBA macro detection, and YARA-style binary signature scanning.
+- **Threat Intelligence & Feeds**: Async enrichment via Abuse.ch URLhaus, PhishTank, VirusTotal v3, and AlienVault OTX backed by a SQLite TTL cache (plus `--offline` air-gapped mode). Includes bulk feed ingestion (`urlhaus`, `openphish`) and blocklist exports for BIND9 RPZ, Snort/Suricata, Palo Alto EDL, and MISP.
+- **Scoring, Rules & Cognitive Triage**: Weighted 0–100 scoring across header, URL, attachment, and content vectors, MITRE ATT&CK technique mapping, custom YAML detection rules, and NLP-based intent/urgency triage.
+- **SOAR, Case Management & SIEM**: SQLite WAL incident database and case queue (`NEW` -> `IN_TRIAGE` -> `CONTAINED` -> `CLOSED`), policy-driven playbook orchestrator (`--dry-run` / `--execute`), M365/GAM/EDR/Firewall remediation script generation, Splunk HEC / Elastic ECS / Azure Sentinel forwarders, campaign clustering, and Slack/Discord/Teams webhook alerts.
+- **CLI, REST API & Web UI**: Typer + Rich terminal interface, FastAPI server with OpenAPI docs, single-page web console, shift-handoff / CISO markdown reports, and a golden-corpus benchmark runner.
 
 ---
 
-## 📦 Installation
+## Installation
 
 ```bash
-# Clone repository
 git clone https://github.com/ansh-sm/phishguard.git
 cd phishguard
 
-# Create and activate virtual environment
 python -m venv .venv
-source .venv/bin/activate  # On Windows: .\.venv\Scripts\activate
+source .venv/bin/activate  # Windows: .\.venv\Scripts\activate
 
-# Install phishguard with dev dependencies
 pip install -e ".[dev]"
+```
+
+Verify the environment and local SQLite repositories:
+
+```bash
+phishguard doctor
 ```
 
 ---
 
-## 💻 CLI Usage Guide
+## Quick Start
 
-### 1. Scan a Single Email (.eml)
-```bash
-phishguard scan samples/phishing_account_alert.eml
-```
+Scan a single email (offline mode skips external API calls):
 
-### 2. Export Standalone HTML & SIEM JSON Reports
-```bash
-phishguard scan samples/phishing_account_alert.eml --html incident_report.html --json-out siem_event.json
-```
-
-### 3. Run in Air-Gapped / Offline Mode
 ```bash
 phishguard scan samples/phishing_account_alert.eml --offline
 ```
 
-### 4. Batch Scan a Directory of Emails
+Export HTML and SIEM JSON reports:
+
 ```bash
-phishguard scan-dir samples/
+phishguard scan samples/phishing_account_alert.eml --html report.html --json-out event.json
 ```
 
-### 5. Launch Interactive Web Dashboard & REST API
+Start the web console and REST API (`http://127.0.0.1:8000` and `/docs`):
+
 ```bash
 phishguard serve --host 127.0.0.1 --port 8000
-# Open browser at http://127.0.0.1:8000 for interactive drag-and-drop triage
-# Swagger API docs available at http://127.0.0.1:8000/docs
 ```
 
-### 6. Threat Hunting: Export IOCs to CSV or OASIS STIX 2.1
+---
+
+## CLI Reference
+
+### Triage & Forensics
+
 ```bash
-# Export firewall blocklist CSV
-phishguard export-iocs samples/phishing_account_alert.eml --format csv --output blocklist.csv
+# Batch scan a directory
+phishguard scan-dir samples/
 
-# Export OASIS STIX 2.1 Threat Intelligence Bundle
-phishguard export-iocs samples/phishing_account_alert.eml --format stix --output threat_bundle.json
-```
+# Extract IOCs as CSV or STIX 2.1 bundle
+phishguard export-iocs samples/phishing_account_alert.eml --format stix --output bundle.json
 
-### 7. Synthetic Red-Team Phishing Lure Generator
-```bash
-# Generate high-fidelity test emails for detection validation
-phishguard generate-sample --lure credential-harvest --output test_cred.eml
-phishguard generate-sample --lure bec --output test_bec.eml
-phishguard generate-sample --lure quishing --output test_quish.eml
-phishguard generate-sample --lure macro-invoice --output test_invoice.eml
-```
-
-### 8. Continuous IMAP Abuse-Mailbox Watcher & Quarantine Daemon
-```bash
-# Monitor abuse mailbox in real time and automatically quarantine malicious threats
-phishguard watch --server imap.company.com --user abuse@company.com --quarantine Quarantine --interval 60
-
-# Check once and exit (for cron/scheduled pipelines)
-phishguard watch --server imap.company.com --user abuse@company.com --once --offline
-```
-
-### 9. Custom Detection Rules Engine (Sigma/YARA-style YAML)
-```bash
-# Validate and evaluate detection rules against email corpus
-phishguard test-rules --rules-dir rules/ --samples-dir samples/
-
-# Scan with custom detection rules
-phishguard scan samples/phishing_account_alert.eml --rules-dir rules/
-```
-
-### 10. Multi-Channel Real-Time SOC Alerting
-```bash
-# Send test incident alert to verify webhook integration
-phishguard alert-test --webhook-url "https://hooks.slack.com/services/XXX" --webhook-type slack
-
-# Auto-dispatch alerts on malicious detections during scan
-phishguard scan samples/phishing_account_alert.eml --webhook-url "https://hooks.slack.com/services/XXX" --webhook-type slack --min-score 60
-```
-
-### 11. Multi-Platform SOAR Playbook Generation
-```bash
-# Generate M365 PowerShell, Google Workspace, EDR KQL, and Firewall containment scripts
-phishguard remediate samples/phishing_account_alert.eml --platform all
-
-# Output M365 Exchange purge script to a file
-phishguard remediate samples/phishing_account_alert.eml --platform m365 --output purge_m365.ps1
-
-# Generate Defender EDR KQL and CrowdStrike Falcon hunting queries
-phishguard remediate samples/weaponized_macro_attachment.eml --platform edr
-```
-
-### 12. Retrospective Threat Hunting & Telemetry
-```bash
-# Display SOC incident metrics and telemetry overview
-phishguard hunt --stats
-
-# Hunt for historical incidents by malicious originating IP
-phishguard hunt --ip 198.51.100.23
-
-# Hunt for incidents by weaponized attachment SHA-256 hash
-phishguard hunt --hash 4b0e5922d99d14ec7b70c32b557b7722744315bb7c419c855a8beffc4854caec
-
-# Filter by MITRE ATT&CK technique or free-text search
-phishguard hunt --technique T1566.002
-phishguard hunt --query "paypal"
-```
-
-### 13. Real-Time Enterprise SIEM Forwarding
-```bash
-# Stream analyzed incident directly to Splunk HEC
-phishguard forward samples/phishing_account_alert.eml --target splunk --url "https://splunk.corp:8088/services/collector/event" --token "HEC_TOKEN"
-
-# Stream to Elasticsearch under Elastic Common Schema (ECS 8.x)
-phishguard forward samples/phishing_account_alert.eml --target elastic --url "https://elastic.corp:9200/_doc" --api-key "API_KEY"
-
-# Test destination SIEM connectivity and authentication
-phishguard forward-test --target splunk --url "https://splunk.corp:8088/services/collector/event" --token "HEC_TOKEN"
-```
-
-### 14. Attack Graph & Campaign Correlation
-```bash
-# Discover active multi-incident adversary threat campaigns
-phishguard campaign-hunt --min-size 1
-
-# Render Mermaid attack topology for top correlated campaign
-phishguard campaign-hunt --min-size 1 --mermaid
-
-# Generate single-incident attack graph in Mermaid or JSON format
-phishguard graph samples/phishing_account_alert.eml --format mermaid
-phishguard graph samples/phishing_account_alert.eml --format json --output attack_graph.json
-```
-
-### 15. AI Threat Intent & Cognitive Triage
-```bash
-# Perform cognitive intent & social engineering triage on an email
+# Cognitive intent & social engineering analysis
 phishguard triage-intent samples/phishing_account_alert.eml
 
-# Output concise executive summary briefing
-phishguard triage-intent samples/phishing_account_alert.eml --summary
-```
-
-### 16. Authoritative DNS Spoofing & SPF/DMARC Audit
-```bash
-# Audit DNS SPF, DMARC, and MX configuration for a target domain
-phishguard dns-check paypal.com
-
-# Verify whether an IP address is authorized to send email for a domain under SPF
+# Live DNS SPF/DMARC/MX audit
 phishguard dns-check paypal.com --ip 198.51.100.23
-```
 
-### 17. Dynamic URL Detonation Sandbox
-```bash
-# Detonate suspicious URL, trace redirect hops, and inspect landing DOM
-phishguard sandbox "http://suspicious-login.xyz/auth.php"
-
-# Output structured detonation forensics in JSON format
+# Detonate a suspicious URL and inspect landing DOM
 phishguard sandbox "http://suspicious-login.xyz/auth.php" --json
+
+# Generate synthetic test emails (credential-harvest, bec, quishing, macro-invoice, benign)
+phishguard generate-sample --lure credential-harvest --output test_cred.eml
 ```
 
-### 18. Enterprise SOC Case Management
+### Rules, Feeds & Threat Hunting
+
 ```bash
-# Open a new tracked SOC incident case ticket directly from an email
-phishguard case create samples/phishing_account_alert.eml --analyst "tier1-responder"
+# Evaluate custom YAML detection rules against samples
+phishguard test-rules --rules-dir rules/ --samples-dir samples/
 
-# List active cases in the investigation queue
-phishguard case list --status IN_TRIAGE
-
-# View detailed case timeline, linked IOCs, or export full Markdown dossier
-phishguard case view CASE-20261125-9A4B
-phishguard case view CASE-20261125-9A4B --dossier
-
-# Update case lifecycle status, reassign analyst, or append investigation note
-phishguard case update CASE-20261125-9A4B --status CONTAINED --note "Firewall IP block verified."
-```
-
-### 19. Threat Intelligence Feed Ingestion & Blocklist Export
-```bash
-# Synchronize threat intelligence feeds (URLhaus, OpenPhish, or all)
+# Sync threat feeds, search indicators, and export blocklists
 phishguard feed sync --source urlhaus
-
-# Search for a suspicious domain, URL, or IP indicator across ingested feeds
 phishguard feed search paypal-update
+phishguard feed export --format rpz --output phishguard.rpz
 
-# Export ingested indicators as enterprise security blocklists (RPZ, Snort, EDL, MISP)
-phishguard feed export --format rpz --output /etc/bind/phishguard.rpz
-phishguard feed export --format snort --output /etc/snort/rules/phishguard.rules
-phishguard feed export --format edl-ip --output /var/www/html/edl_ips.txt
-phishguard feed export --format misp --output misp_event.json
-
-# Display feed database metrics and indicator breakdowns
-phishguard feed stats
+# Query historical incidents and correlated campaigns
+phishguard hunt --stats
+phishguard hunt --query "paypal"
+phishguard campaign-hunt --min-size 1 --mermaid
+phishguard graph samples/phishing_account_alert.eml --format mermaid
 ```
 
-### 20. SOC Operational Shift Handoff & CISO Strategic Briefings
-```bash
-# Compile an operational shift handoff dossier for incoming SOC team
-phishguard report shift-handoff --outgoing "Alice-Lead" --incoming "Bob-Lead" --notes "Monitor PayPal campaign closely." --output shift_handoff.md
+### SOAR, Cases, SIEM & Reporting
 
-# Generate a board-level CISO strategic threat briefing with financial loss prevention metrics
-phishguard report executive --period "Last 30 Days" --output ciso_briefing.md
-```
-
-### 21. Golden Corpus Benchmark & Confusion Matrix Evaluation
 ```bash
-# Evaluate detection accuracy, confusion matrix, and P95 latency against golden corpus
-phishguard benchmark run --corpus samples --synthetic --output benchmark_report.md
-```
+# Generate M365, Google Workspace, EDR KQL, or firewall containment scripts
+phishguard remediate samples/phishing_account_alert.eml --platform all
 
-### 22. Autonomous Policy-Driven SOAR Playbook Orchestration
-```bash
-# Simulate autonomous SOAR playbook execution (safe dry-run)
+# Run policy-driven SOAR orchestration (dry-run by default; pass --execute for live)
 phishguard orchestrate samples/phishing_account_alert.eml
-
-# Execute live case creation, IOC quarantine, and containment script generation
 phishguard orchestrate samples/phishing_account_alert.eml --execute --analyst "soar-bot"
+
+# Manage SOC incident cases
+phishguard case create samples/phishing_account_alert.eml --analyst "tier1"
+phishguard case list --status IN_TRIAGE
+phishguard case view CASE-20261125-9A4B --dossier
+phishguard case update CASE-20261125-9A4B --status CONTAINED --note "Blocked at perimeter."
+
+# Forward an incident to Splunk HEC or Elasticsearch (ECS 8.x)
+phishguard forward samples/phishing_account_alert.eml --target splunk --url "https://splunk.corp:8088/services/collector/event" --token "HEC_TOKEN"
+
+# Generate shift-handoff and executive reports
+phishguard report shift-handoff --outgoing "Alice" --incoming "Bob" --output handoff.md
+phishguard report executive --period "Last 30 Days" --output executive.md
 ```
 
-### 23. Platform Diagnostics & Operational Readiness
+### Daemon, Benchmarking & Diagnostics
+
 ```bash
-# Verify runtime, dependencies, YAML rules, corpus samples, and SQLite WAL storage
+# Watch an IMAP abuse mailbox and quarantine flagged messages
+phishguard watch --server imap.company.com --user abuse@company.com --quarantine Quarantine --interval 60
+
+# Run golden-corpus benchmark (confusion matrix, F1, P95 latency)
+phishguard benchmark run --corpus samples --synthetic --output benchmark.md
+
+# Check runtime, rules, samples, and SQLite storage health
 phishguard doctor
-phishguard doctor --json
 ```
 
-### 24. Production Container Deployment (Docker & Compose)
+---
+
+## Docker
+
 ```bash
-# Build and run API & Web Console
+# Web console & REST API
 docker-compose up -d phishguard-api
 
-# Run complete stack including continuous IMAP abuse inbox watcher
+# Full stack including IMAP mailbox watcher
 docker-compose --profile watcher up -d
 ```
 
 ---
 
-## 🧪 Testing Suite
+## Project Structure
 
-PhishGuard SOC includes a comprehensive automated test suite with 155 unit, integration, and end-to-end tests:
+```text
+phishguard/
+├── pyproject.toml
+├── CHANGELOG.md
+├── Dockerfile
+├── docker-compose.yml
+├── rules/                      # YAML detection rules
+├── samples/                    # Sample .eml corpus
+├── tests/                      # Pytest suite (155 tests)
+└── src/phishguard/
+    ├── cli.py                  # Typer CLI entry point
+    ├── diagnostics.py          # System health checks (phishguard doctor)
+    ├── models/                 # Pydantic schemas (email, forensics, report)
+    ├── parser/                 # RFC 5322/2045 .eml parser
+    ├── forensics/              # Headers, auth, spoofing, URLs, attachments, YARA, DNS, quishing, IOCs
+    ├── ai/                     # Cognitive intent & urgency heuristics
+    ├── intel/                  # URLhaus, PhishTank, VirusTotal, OTX clients & SQLite TTL cache
+    ├── feeds/                  # Bulk threat feed ingestion & RPZ/Snort/EDL/MISP exporters
+    ├── rules/                  # YAML rule loader & evaluator
+    ├── engine/                 # Weighted scorer, narrative builder & MITRE ATT&CK mapper
+    ├── sandbox/                # Headless URL detonation & DOM inspector
+    ├── cases/                  # SQLite case management queue
+    ├── soar/                   # Remediation script generator & playbook orchestrator
+    ├── siem/                   # Splunk HEC, Elastic ECS & Sentinel forwarders
+    ├── alerts/                 # Slack, Discord, Teams & webhook dispatcher
+    ├── hunting/                # Attack graph builder & campaign clustering
+    ├── storage/                # SQLite WAL incident database
+    ├── watcher/                # IMAP abuse-mailbox daemon
+    ├── generator/              # Synthetic .eml lure generator
+    ├── benchmark/              # Golden-corpus confusion matrix & latency profiler
+    ├── reporters/              # Terminal, JSON, HTML & executive markdown reporters
+    └── server/                 # FastAPI REST API & web console
+```
+
+---
+
+## Testing
 
 ```bash
 pytest -v
 ```
 
 ```text
-============================= test session starts =============================
-platform win32 -- Python 3.14.4, pytest-9.2.0, pluggy-1.7.0
-tests/test_threat_feeds.py::test_feed_repository_crud PASSED             [  1%]
-tests/test_threat_feeds.py::test_parse_urlhaus_csv PASSED                [  2%]
-tests/test_threat_feeds.py::test_parse_openphish_text PASSED             [  3%]
-tests/test_threat_feeds.py::test_sync_feed_with_content_override PASSED  [  4%]
-tests/test_threat_feeds.py::test_blocklist_export_rpz PASSED             [  5%]
-tests/test_threat_feeds.py::test_blocklist_export_snort_and_edl PASSED   [  6%]
-tests/test_threat_feeds.py::test_blocklist_export_misp PASSED            [  7%]
-tests/test_soc_reports.py::test_shift_handoff_generation_and_metrics PASSED [  8%]
-tests/test_soc_reports.py::test_shift_handoff_markdown_export PASSED     [  9%]
-tests/test_soc_reports.py::test_ciso_briefing_generation_and_financials PASSED [ 10%]
-tests/test_soc_reports.py::test_ciso_briefing_markdown_export PASSED     [ 11%]
-tests/test_cli_api_session9.py::test_cli_feed_sync_and_search PASSED     [ 12%]
-tests/test_cli_api_session9.py::test_cli_feed_export_and_stats PASSED    [ 13%]
-tests/test_cli_api_session9.py::test_cli_report_shift_handoff_and_executive PASSED [ 14%]
-tests/test_cli_api_session9.py::test_api_feeds_endpoints PASSED          [ 15%]
-tests/test_cli_api_session9.py::test_api_reports_endpoints PASSED        [ 16%]
-...
-====================== 155 passed, 1 warning in 14.32s =======================
+155 passed, 1 warning in 14.32s
 ```
 
 ---
 
-## 🏛️ Project Architecture
-```text
-phishguard/
-├── pyproject.toml                  # Modern PEP 621 packaging (FastAPI, Typer, PyYAML, Rich)
-├── Dockerfile                      # Hardened multi-stage unprivileged container
-├── docker-compose.yml              # API & Watcher orchestration stack
-├── README.md                       # Comprehensive SOC manual & operations guide
-├── rules/                          # Enterprise YAML detection rules (Sigma/YARA)
-│   ├── credential_harvest_urgent.yaml
-│   ├── executive_wire_fraud.yaml
-│   ├── macro_lure_archive.yaml
-│   ├── quishing_qr_mfa.yaml
-│   └── suspicious_mailer.yaml
-├── src/
-│   └── phishguard/
-│       ├── __init__.py
-│       ├── cli.py                  # Typer / Rich SOC CLI interface
-│       ├── diagnostics.py          # Platform readiness & SQLite WAL health checks
-│       ├── models/                 # Pydantic v2 schemas
-│       │   ├── email.py            # RFC 5322 models, ReceivedHop, AuthResults
-│       │   ├── forensics.py        # UrlArtifact, AttachmentArtifact, Quishing
-│       │   └── report.py           # ScanResult, ScoreBreakdown, RuleMatch, Mitre
-│       ├── parser/                 # EML and MIME parsing engine
-│       │   └── eml_parser.py       # Recursive multipart & boundary unpacker
-│       ├── ai/                     # AI Phishing Intent & Cognitive Triage
-│       │   ├── models.py           # AiTriageResult, EmailIntentEnum, PsychologicalTactic
-│       │   ├── nlp_heuristics.py   # Offline semantic lexicon & urgency matrix
-│       │   └── triage.py           # Orchestrator across offline heuristics and LLM
-│       ├── forensics/              # Core security analysis engines
-│       │   ├── headers.py          # Received hop tracer & routing forensics
-│       │   ├── auth.py             # SPF / DKIM / DMARC status parser
-│       │   ├── spoofing.py         # Typosquatting & Unicode homoglyphs
-│       │   ├── urls.py             # URL defanging & anchor deception
-│       │   ├── attachments.py      # Magic bytes & archive inspection
-│       │   ├── yara_scanner.py     # Binary signature scanner & PE/macro patterns
-│       │   ├── dns_validator.py    # Authoritative DNS & SPF/DMARC policy validator
-│       │   ├── quishing.py         # QR code phishing detector
-│       │   └── iocs.py             # CSV, JSON & STIX 2.1 IOC extraction
-│       ├── rules/                  # Custom detection rule engine
-│       │   ├── models.py           # RuleDefinition, RuleCondition schemas
-│       │   └── engine.py           # Regex compiler & boolean logic evaluator
-│       ├── alerts/                 # Real-time SOC alerting system
-│       │   ├── models.py           # AlertConfig & WebhookType definitions
-│       │   └── dispatcher.py       # Slack, Discord, Teams & HMAC SOAR dispatcher
-│       ├── soar/                   # SOAR Playbook & Automated Remediation
-│       │   ├── models.py           # RemediationAction, ResponsePolicy, PlaybookExecutionResult
-│       │   ├── generator.py        # M365 PowerShell, GAM, EDR KQL, Firewall scripts
-│       │   └── orchestrator.py     # Autonomous policy-driven SOAR playbook orchestrator
-│       ├── benchmark/              # Golden Corpus Benchmark & Latency Profiler
-│       │   ├── models.py           # BenchmarkReport, ConfusionMatrix, LatencyMetrics
-│       │   └── runner.py           # Precision, Recall, F1 & P95 latency evaluation engine
-│       ├── siem/                   # Enterprise SIEM Event Forwarders
-│       │   ├── models.py           # SiemConfig, SiemTargetType, SiemForwardResult
-│       │   └── forwarder.py        # Splunk HEC, Elastic ECS 8.x, Azure Sentinel API
-│       ├── hunting/                # Campaign Clustering & Attack Graph
-│       │   ├── models.py           # GraphNode, GraphEdge, AttackGraph, ThreatCampaign
-│       │   ├── graph_builder.py    # Topological attack graph builder
-│       │   └── campaign.py         # Infrastructure correlation & campaign clustering
-│       ├── storage/                # SOC Threat Hunting Incident Database
-│       │   ├── models.py           # IncidentSummary & IncidentQueryFilter
-│       │   └── database.py         # SQLite WAL persistence & historical query engine
-│       ├── intel/                  # Threat intelligence subsystem
-│       │   ├── cache.py            # SQLite TTL persistent cache
-│       │   ├── urlhaus.py          # Abuse.ch API client
-│       │   ├── phishtank.py        # PhishTank API client
-│       │   ├── virustotal.py       # VirusTotal v3 API client
-│       │   ├── otx.py              # AlienVault OTX API client
-│       │   └── pipeline.py         # Async concurrency pipeline
-│       ├── feeds/                  # Threat Intelligence Feed Ingestion & Exporter
-│       │   ├── models.py           # ThreatIndicator, FeedSource, BlocklistFormat
-│       │   ├── repository.py       # SQLite WAL indicator storage & search engine
-│       │   ├── ingestion.py        # Abuse.ch URLhaus & OpenPhish parsers
-│       │   └── exporter.py         # RPZ, Snort, EDL, and MISP blocklist formatters
-│       ├── engine/                 # Scoring, narrative & MITRE logic
-│       │   ├── scorer.py           # Multi-vector weighted heuristic matrix
-│       │   ├── narrative.py        # Plain-English SOC narrative & playbook
-│       │   └── mitre.py            # MITRE ATT&CK technique mapper
-│       ├── generator/              # Synthetic Red-Team lure generator
-│       │   └── sample_generator.py # Credential, BEC, Quishing, Macro lures
-│       ├── watcher/                # Continuous abuse mailbox monitor
-│       │   └── imap_watcher.py     # Automated IMAP listener & quarantine daemon
-│       ├── sandbox/                # Dynamic URL Detonation & Headless DOM Analyzer
-│       │   ├── models.py           # UrlDetonationResult, FormTarget, DetonationVerdict
-│       │   └── detonator.py        # Redirect tracker & password harvesting detector
-│       ├── cases/                  # SOC Incident Case Management & Triage Queue
-│       │   ├── models.py           # SocCase, CaseStatus, CaseSeverity, CaseNote, CaseIoc
-│       │   └── manager.py          # SQLite persistence, lifecycle updates & dossier export
-│       ├── server/                 # REST API & Web Dashboard
-│       │   ├── app.py              # FastAPI endpoints & OpenAPI docs
-│       │   └── dashboard.py        # Single-page drag & drop Web UI with Feed & Report tabs
-│       └── reporters/              # Visualization and report generation
-│           ├── terminal.py         # Color-coded Rich terminal UI
-│           ├── json_reporter.py    # SIEM-compatible JSON exporter
-│           ├── html_reporter.py    # Standalone executive HTML report
-│           └── executive.py        # SOC Shift Handoff & CISO Strategic Briefings
-├── tests/                          # Automated test suite (155 tests)
-└── samples/                        # Real-world test email corpus (5 samples)
-```
+## License
 
----
-
-## 🛡️ License
-Released under the [MIT License](LICENSE).
+[MIT](LICENSE)
