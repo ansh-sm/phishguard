@@ -54,6 +54,11 @@ class ParsedEmail:
         return self.html_body
 
 
+MAX_MESSAGE_BYTES = 10 * 1024 * 1024
+MAX_MIME_PARTS = 1000
+MAX_MIME_DEPTH = 20
+
+
 class EmlParser:
     """
     Enterprise-grade parser for RFC 5322 / RFC 2045 .eml email messages.
@@ -69,15 +74,28 @@ class EmlParser:
         if not path.is_file():
             raise FileNotFoundError(f"EML file not found at: {path}")
 
-        raw_bytes = path.read_bytes()
+        with path.open("rb") as stream:
+            raw_bytes = stream.read(MAX_MESSAGE_BYTES + 1)
         return self.parse_bytes(raw_bytes, file_path=str(path))
 
-    def parse_bytes(self, raw_bytes: bytes, file_path: str = "<in-memory>") -> ParsedEmail:
+    def parse_bytes(
+        self, raw_bytes: bytes, file_path: str = "<in-memory>",
+        *, _depth: int = 0, _budget: list[int] | None = None,
+    ) -> ParsedEmail:
         """Parse raw RFC 5322 bytes into a structured ParsedEmail object."""
+        if len(raw_bytes) > MAX_MESSAGE_BYTES:
+            raise ValueError("Email exceeds 10 MiB")
+        if _depth > MAX_MIME_DEPTH:
+            raise ValueError("MIME nesting limit exceeded")
+        if _budget is None:
+            _budget = [MAX_MIME_PARTS]
         file_sha256 = hashlib.sha256(raw_bytes).hexdigest()
         
         # Parse using Python's modern email policy
-        msg: EmailMessage = email.message_from_bytes(raw_bytes, policy=self.policy)
+        try:
+            msg: EmailMessage = email.message_from_bytes(raw_bytes, policy=self.policy)
+        except RecursionError as exc:
+            raise ValueError("MIME nesting limit exceeded") from exc
 
         # 1. Extract raw headers and categorized headers
         headers_list: list[tuple[str, str]] = []
@@ -166,6 +184,8 @@ class EmlParser:
             mime_parts=mime_parts,
             attachments=attachments,
             nested_messages=nested_messages,
+            depth=_depth,
+            budget=_budget,
         )
 
         plain_body = "\n\n".join(plain_parts).strip()
@@ -195,12 +215,29 @@ class EmlParser:
         attachments: list[RawAttachment],
         nested_messages: list[ParsedEmail],
         part_counter: Optional[list[int]] = None,
+        depth: int = 0,
+        budget: Optional[list[int]] = None,
     ) -> None:
         """Recursively walk through message MIME tree."""
         if part_counter is None:
             part_counter = [0]
 
-        for part in msg.walk():
+        if budget is None:
+            budget = [MAX_MIME_PARTS]
+        # Treat attached messages separately so their bodies do not also appear
+        # in the parent message. Share the budget across all nested messages.
+        pending = [(msg, depth)]
+        while pending:
+            part, part_depth = pending.pop()
+            if part_depth > MAX_MIME_DEPTH:
+                raise ValueError("MIME nesting limit exceeded")
+            budget[0] -= 1
+            if budget[0] < 0:
+                raise ValueError("MIME part limit exceeded")
+            if part.get_content_type().lower() != "message/rfc822" and part.is_multipart():
+                children = part.get_payload()
+                if isinstance(children, list):
+                    pending.extend((child, part_depth + 1) for child in reversed(children))
             part_index = part_counter[0]
             part_counter[0] += 1
 
@@ -220,7 +257,10 @@ class EmlParser:
                 if isinstance(payload, list) and len(payload) > 0:
                     for sub_msg in payload:
                         if isinstance(sub_msg, EmailMessage):
-                            nested = self.parse_bytes(sub_msg.as_bytes(), file_path="<nested-rfc822>")
+                            nested = self.parse_bytes(
+                                sub_msg.as_bytes(), file_path="<nested-rfc822>",
+                                _depth=part_depth + 1, _budget=budget,
+                            )
                             nested_messages.append(nested)
                 continue
 

@@ -18,7 +18,7 @@ from phishguard.forensics.dns_validator import DnsPolicyValidator, DomainDnsInsp
 from phishguard.forensics.iocs import IOCExporter, IOCExtractor
 from phishguard.intel.cache import IntelCache
 from phishguard.models.report import ScanResult
-from phishguard.parser.eml_parser import EmlParser
+from phishguard.parser.eml_parser import EmlParser, ParsedEmail
 from phishguard.reporters.html_reporter import HtmlReporter
 from phishguard.sandbox import UrlDetonator, UrlDetonationResult
 from phishguard.cases import CaseManager, CaseSeverity, CaseStatus, SocCase
@@ -54,6 +54,13 @@ app = FastAPI(
 )
 
 MAX_EMAIL_BYTES = 10 * 1024 * 1024
+
+
+def parse_uploaded_email(content: bytes, filename: str) -> ParsedEmail:
+    try:
+        return EmlParser().parse_bytes(content, file_path=filename)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.middleware("http")
@@ -141,8 +148,7 @@ async def scan_eml(
 
     content = await read_email_upload(file)
 
-    parser = EmlParser()
-    parsed = parser.parse_bytes(content, file_path=file.filename)
+    parsed = parse_uploaded_email(content, file.filename or "upload.eml")
 
     result = await _run_analysis(parsed, offline=offline)
     SCAN_CACHE[result.scan_id] = result
@@ -522,8 +528,7 @@ async def orchestrate_email_playbook(
 ):
     """Upload a .eml file and run autonomous policy-driven SOAR playbook orchestration."""
     content = await read_email_upload(file)
-    parser = EmlParser()
-    parsed = parser.parse_bytes(content, file_path=file.filename or "upload.eml")
+    parsed = parse_uploaded_email(content, file.filename or "upload.eml")
     scan_result = await _run_analysis(parsed, offline=True)
 
     policy = ResponsePolicy(
