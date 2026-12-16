@@ -2,10 +2,12 @@
 FastAPI REST API & Local SOC Web Console for PhishGuard.
 """
 
+import hmac
+import os
 from pathlib import Path
 from typing import Optional
-from fastapi import FastAPI, File, HTTPException, Query, UploadFile
-from fastapi.responses import HTMLResponse, PlainTextResponse, Response
+from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
 from pydantic import BaseModel
 
 from phishguard import __version__
@@ -50,6 +52,34 @@ app = FastAPI(
     description="Enterprise Automated Phishing Email Detection & Threat Intelligence Engine",
     version=__version__,
 )
+
+MAX_EMAIL_BYTES = 10 * 1024 * 1024
+
+
+@app.middleware("http")
+async def require_api_key(request: Request, call_next):
+    """Protect API data and actions. Configure PHISHGUARD_API_KEY before serving."""
+    if request.url.path.startswith("/api/") and request.url.path != "/api/health":
+        expected = os.environ.get("PHISHGUARD_API_KEY", "").strip()
+        if not expected:
+            return JSONResponse(status_code=503, content={"detail": "API key is not configured"})
+        supplied = request.headers.get("X-API-Key", "")
+        if not hmac.compare_digest(supplied.encode(), expected.encode()):
+            return JSONResponse(status_code=401, content={"detail": "Valid X-API-Key required"})
+        length = request.headers.get("content-length")
+        if length and (len(length) > 12 or not length.isdecimal() or int(length) > MAX_EMAIL_BYTES + 1024 * 1024):
+            return JSONResponse(status_code=413, content={"detail": "Request too large"})
+    return await call_next(request)
+
+
+async def read_email_upload(file: UploadFile) -> bytes:
+    """Bound the bytes retained by the analysis pipeline."""
+    content = await file.read(MAX_EMAIL_BYTES + 1)
+    if len(content) > MAX_EMAIL_BYTES:
+        raise HTTPException(status_code=413, detail="Email exceeds 10 MiB")
+    if not content:
+        raise HTTPException(status_code=400, detail="Uploaded file is empty")
+    return content
 
 # In-memory store for recent scans
 SCAN_CACHE: dict[str, ScanResult] = {}
@@ -109,9 +139,7 @@ async def scan_eml(
     if not file.filename.lower().endswith(".eml"):
         raise HTTPException(status_code=400, detail="Only .eml files are supported")
 
-    content = await file.read()
-    if not content:
-        raise HTTPException(status_code=400, detail="Uploaded file is empty")
+    content = await read_email_upload(file)
 
     parser = EmlParser()
     parsed = parser.parse_bytes(content, file_path=file.filename)
@@ -493,7 +521,7 @@ async def orchestrate_email_playbook(
     analyst: str = Query("soar-automation"),
 ):
     """Upload a .eml file and run autonomous policy-driven SOAR playbook orchestration."""
-    content = await file.read()
+    content = await read_email_upload(file)
     parser = EmlParser()
     parsed = parser.parse_bytes(content, file_path=file.filename or "upload.eml")
     scan_result = await _run_analysis(parsed, offline=True)
