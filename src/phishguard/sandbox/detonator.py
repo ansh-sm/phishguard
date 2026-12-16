@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import ipaddress
 import re
+import socket
 import time
 from typing import Any, Optional
 from urllib.parse import urljoin, urlparse
@@ -61,6 +63,29 @@ KNOWN_BRANDS: dict[str, dict[str, list[str]]] = {
 }
 
 
+def _pinned_target(target: str) -> tuple[httpx.URL, str, str]:
+    """Resolve once and connect to a public address with the original Host and TLS SNI."""
+    parsed = urlparse(target)
+    if (
+        parsed.scheme not in ("http", "https")
+        or not parsed.hostname
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.port not in (None, 80, 443)
+    ):
+        raise ValueError("Unsupported URL")
+    url = httpx.URL(target)
+    records = socket.getaddrinfo(url.host, url.port or (443 if url.scheme == "https" else 80), type=socket.SOCK_STREAM)
+    addresses = list(dict.fromkeys(record[4][0] for record in records))
+    if not addresses:
+        raise ValueError("Host has no addresses")
+    for address in addresses:
+        ip = ipaddress.ip_address(address)
+        if not ip.is_global or ip.is_multicast or ip.is_reserved:
+            raise ValueError("Non-public address blocked")
+    return url.copy_with(host=addresses[0]), url.netloc.decode("ascii"), url.host
+
+
 class UrlDetonator:
     """Detonates suspicious URLs within a controlled sandbox environment."""
 
@@ -93,12 +118,16 @@ class UrlDetonator:
         redirect_chain: list[RedirectHop] = []
         suspicious_indicators: list[str] = []
         html_content = html_override or ""
-        status_code = status_override or 200
+        status_code = status_override or (200 if html_override is not None else 0)
+        fetch_failed = False
         server_banner = None
         current_url = target_url
 
         # Check for IP literal host
-        parsed_target = urlparse(target_url)
+        try:
+            parsed_target = urlparse(target_url)
+        except ValueError:
+            parsed_target = urlparse("")
         if re.match(r"^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$", parsed_target.hostname or ""):
             suspicious_indicators.append(f"Direct IP address host used: {parsed_target.hostname}")
 
@@ -116,7 +145,8 @@ class UrlDetonator:
                     headers=custom_headers,
                     follow_redirects=False,
                     timeout=self.timeout,
-                    verify=False,
+                    verify=True,
+                    trust_env=False,
                 )
                 should_close = True
 
@@ -130,7 +160,13 @@ class UrlDetonator:
                     visited.add(current_url)
 
                     start_t = time.perf_counter()
-                    resp = http_client.get(current_url)
+                    pinned_url, host_header, server_name = _pinned_target(current_url)
+                    request = http_client.build_request(
+                        "GET", pinned_url,
+                        headers={"Host": host_header, "Connection": "close"},
+                        extensions={"sni_hostname": server_name},
+                    )
+                    resp = http_client.send(request, stream=True, follow_redirects=False)
                     elapsed = (time.perf_counter() - start_t) * 1000.0
 
                     headers_dict = dict(resp.headers)
@@ -148,24 +184,40 @@ class UrlDetonator:
                         )
                     )
 
-                    if resp.is_redirect and "location" in resp.headers:
-                        loc = resp.headers["location"]
-                        current_url = urljoin(current_url, loc)
-                        hop_num += 1
-                        continue
-                    else:
+                    try:
+                        if resp.is_redirect and "location" in resp.headers:
+                            current_url = urljoin(current_url, resp.headers["location"])
+                            hop_num += 1
+                            continue
                         status_code = resp.status_code
-                        html_content = resp.text
+                        if status_code >= 400:
+                            fetch_failed = True
+                        chunks = bytearray()
+                        for chunk in resp.iter_bytes(chunk_size=16384):
+                            chunks.extend(chunk)
+                            if len(chunks) > 2 * 1024 * 1024:
+                                raise ValueError("Response exceeds size limit")
+                        html_content = bytes(chunks).decode(resp.encoding or "utf-8", errors="replace")
                         break
+                    finally:
+                        resp.close()
+                else:
+                    fetch_failed = True
+                    suspicious_indicators.append("Redirect limit exceeded")
             except Exception as exc:
                 suspicious_indicators.append(f"Network detonation encountered error: {exc.__class__.__name__}")
-                status_code = status_code or 0
+                status_code = 0
+                fetch_failed = True
             finally:
                 if should_close:
                     http_client.close()
 
         final_url = final_url_override or current_url
-        final_domain = (urlparse(final_url).hostname or "").lower()
+        try:
+            final_domain = (urlparse(final_url).hostname or "").lower()
+        except ValueError:
+            final_domain = ""
+            fetch_failed = True
 
         # Check for client-side meta-refresh redirect
         meta_match = re.search(
@@ -282,7 +334,9 @@ class UrlDetonator:
 
         risk_score = min(100.0, round(score, 1))
 
-        if risk_score >= 60.0 or (has_cred_form and brand_result.detected):
+        if fetch_failed:
+            verdict = DetonationVerdict.INDETERMINATE
+        elif risk_score >= 60.0 or (has_cred_form and brand_result.detected):
             verdict = DetonationVerdict.MALICIOUS
         elif risk_score >= 25.0 or len(redirect_chain) >= 2 or has_cred_form:
             verdict = DetonationVerdict.SUSPICIOUS

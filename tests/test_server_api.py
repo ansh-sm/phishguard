@@ -16,7 +16,7 @@ def samples_dir() -> Path:
 
 @pytest.mark.asyncio
 async def test_health_endpoint():
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test", headers={"X-API-Key": "test-key"}) as client:
         resp = await client.get("/api/health")
         assert resp.status_code == 200
         data = resp.json()
@@ -26,7 +26,7 @@ async def test_health_endpoint():
 
 @pytest.mark.asyncio
 async def test_dashboard_ui_endpoint():
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test", headers={"X-API-Key": "test-key"}) as client:
         resp = await client.get("/")
         assert resp.status_code == 200
         assert "<!DOCTYPE html>" in resp.text
@@ -38,7 +38,7 @@ async def test_api_scan_upload(samples_dir: Path):
     eml_file = samples_dir / "phishing_account_alert.eml"
     assert eml_file.exists()
 
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test", headers={"X-API-Key": "test-key"}) as client:
         files = {"file": ("phishing_account_alert.eml", eml_file.read_bytes(), "message/rfc822")}
         resp = await client.post("/api/scan?offline=true", files=files)
         assert resp.status_code == 200

@@ -14,7 +14,7 @@ from phishguard.forensics.dns_validator import (
 )
 
 runner = CliRunner()
-client = TestClient(fastapi_app)
+client = TestClient(fastapi_app, headers={"X-API-Key": "test-key"})
 
 
 def test_cli_triage_intent_command():

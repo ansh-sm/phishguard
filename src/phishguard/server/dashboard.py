@@ -30,7 +30,7 @@ DASHBOARD_HTML = """<!DOCTYPE html>
   header { display: flex; justify-content: space-between; align-items: center; padding-bottom: 16px; border-bottom: 1px solid var(--border-color); margin-bottom: 24px; }
   .logo { display: flex; align-items: center; gap: 10px; font-size: 22px; font-weight: 800; color: var(--accent); }
   .badge-live { background: rgba(16, 185, 129, 0.15); color: var(--success); border: 1px solid var(--success); padding: 4px 10px; border-radius: 9999px; font-size: 11px; font-weight: 700; text-transform: uppercase; }
-  
+
   /* Upload Zone */
   .drop-zone {
     background: var(--bg-surface);
@@ -55,7 +55,7 @@ DASHBOARD_HTML = """<!DOCTYPE html>
   #resultsArea { display: none; }
   .grid-header { display: grid; grid-template-columns: 240px 1fr; gap: 20px; margin-bottom: 25px; }
   @media (max-width: 768px) { .grid-header { grid-template-columns: 1fr; } }
-  
+
   .gauge-card {
     background: var(--bg-surface);
     border: 1px solid var(--border-color);
@@ -114,7 +114,7 @@ DASHBOARD_HTML = """<!DOCTYPE html>
   .tab-content.active { display: block; }
   .card { background: var(--bg-surface); border: 1px solid var(--border-color); border-radius: 10px; padding: 20px; margin-bottom: 20px; }
   .card h4 { font-size: 15px; font-weight: 700; color: var(--accent); margin-bottom: 12px; }
-  
+
   table { width: 100%; border-collapse: collapse; font-size: 13px; }
   th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--border-color); }
   th { color: var(--text-secondary); text-transform: uppercase; font-size: 11px; }
@@ -123,7 +123,7 @@ DASHBOARD_HTML = """<!DOCTYPE html>
   .pill.danger { background: rgba(239, 68, 68, 0.2); color: var(--danger); border: 1px solid var(--danger); }
   .pill.warning { background: rgba(245, 158, 11, 0.2); color: var(--warning); border: 1px solid var(--warning); }
   .pill.success { background: rgba(16, 185, 129, 0.2); color: var(--success); border: 1px solid var(--success); }
-  
+
   /* Loading Spinner */
   #loading { display: none; text-align: center; padding: 40px; }
   .spinner { border: 4px solid var(--border-color); border-top: 4px solid var(--accent); border-radius: 50%; width: 40px; height: 40px; animation: spin 0.8s linear infinite; margin: 0 auto 12px; }
@@ -547,7 +547,7 @@ DASHBOARD_HTML = """<!DOCTYPE html>
     <div id="tabReports" class="tab-content">
       <div class="card" style="border-left: 4px solid var(--success);">
         <h4 style="color: var(--success); margin-bottom: 12px;">Operational SOC Shift Handoff & CISO Strategic Briefing</h4>
-        
+
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px;">
           <!-- Shift Handoff Box -->
           <div style="background: var(--bg-surface-elevated); padding: 16px; border-radius: 8px;">
@@ -628,7 +628,52 @@ DASHBOARD_HTML = """<!DOCTYPE html>
 </div>
 
 <script>
+document.addEventListener('click', event => {
+  const view = event.target.closest('[data-case-view]');
+  const advance = event.target.closest('[data-case-advance]');
+  if (view) viewCaseDetail(view.dataset.caseView);
+  if (advance) advanceCaseStatus(advance.dataset.caseAdvance, advance.dataset.status);
+});
 let currentResult = null;
+let apiKey = '';
+function escapeHtml(value) {
+  const entities = {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'};
+  return String(value ?? '').replace(/[&<>"']/g, ch => entities[ch]);
+}
+function safeLink(value) {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' ? escapeHtml(url.href) : '#';
+  } catch (_) { return '#'; }
+}
+async function apiFetch(input, options = {}) {
+  const url = new URL(input, window.location.origin);
+  if (url.origin !== window.location.origin || !url.pathname.startsWith('/api/')) {
+    throw new Error('Invalid API destination');
+  }
+  if (!apiKey) apiKey = window.prompt('Enter the PhishGuard API key') || '';
+  if (!apiKey) throw new Error('An API key is required');
+  const headers = new Headers(options.headers || {});
+  headers.set('X-API-Key', apiKey);
+  const response = await fetch(url, {...options, headers, redirect: 'error'});
+  if (response.status === 401) apiKey = '';
+  return response;
+}
+document.addEventListener('click', async (event) => {
+  const link = event.target.closest('a[href^="/api/"]');
+  if (!link) return;
+  event.preventDefault();
+  try {
+    const response = await apiFetch(link.getAttribute('href'));
+    if (!response.ok) throw new Error('Export failed: ' + response.status);
+    const objectUrl = URL.createObjectURL(await response.blob());
+    const download = document.createElement('a');
+    download.href = objectUrl;
+    download.download = 'phishguard-export';
+    download.click();
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+  } catch (error) { alert(error.message); }
+});
 
 const dropZone = document.getElementById('dropZone');
 dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('dragover'); });
@@ -651,7 +696,7 @@ async function uploadFile(file) {
   document.getElementById('resultsArea').style.display = 'none';
 
   try {
-    const resp = await fetch('/api/scan', { method: 'POST', body: formData });
+    const resp = await apiFetch('/api/scan', { method: 'POST', body: formData });
     const data = await resp.json();
     currentResult = data;
     renderResults(data);
@@ -669,7 +714,7 @@ function renderResults(res) {
 
   document.getElementById('scoreVal').innerText = score + '/100';
   document.getElementById('verdictLabel').innerText = verdict;
-  
+
   const scoreCard = document.getElementById('gaugeCard');
   if (verdict === 'MALICIOUS') {
     scoreCard.style.borderColor = 'var(--danger)';
@@ -693,23 +738,23 @@ function renderResults(res) {
   document.getElementById('mFrom').innerText = res.metadata.from_raw;
   document.getElementById('mReplyTo').innerText = res.metadata.reply_to_raw || 'None';
   document.getElementById('mOrigIP').innerText = res.headers.originating_ip || 'Unknown';
-  
+
   const auth = res.headers.auth;
   document.getElementById('mAuth').innerHTML = `SPF: <span class="pill ${auth.spf_status === 'pass' ? 'success' : 'danger'}">${auth.spf_status.toUpperCase()}</span> | DKIM: <span class="pill ${auth.dkim_status === 'pass' ? 'success' : 'warning'}">${auth.dkim_status.toUpperCase()}</span> | DMARC: <span class="pill ${auth.dmarc_status === 'pass' ? 'success' : 'danger'}">${auth.dmarc_status.toUpperCase()}</span>`;
 
   // Findings
   const findingsList = document.getElementById('findingsList');
-  findingsList.innerHTML = res.key_findings.map(f => `<li>${f}</li>`).join('') || '<li>No critical anomalies discovered.</li>';
+  findingsList.innerHTML = res.key_findings.map(f => `<li>${escapeHtml(f)}</li>`).join('') || '<li>No critical anomalies discovered.</li>';
 
   // MITRE ATT&CK
   const mitreBody = document.getElementById('mitreBody');
   mitreBody.innerHTML = (res.mitre_attack || []).map(m => `
     <tr>
-      <td><a href="${m.attack_url}" target="_blank" class="code" style="color: var(--danger); font-weight: bold; text-decoration: none;">${m.technique_id}</a></td>
-      <td><strong>${m.technique_name}</strong></td>
-      <td>${m.tactic}</td>
-      <td><span class="pill danger">${m.confidence}</span></td>
-      <td>${(m.evidence || []).join('; ')}</td>
+      <td><a href="${safeLink(m.attack_url)}" target="_blank" class="code" style="color: var(--danger); font-weight: bold; text-decoration: none;">${escapeHtml(m.technique_id)}</a></td>
+      <td><strong>${escapeHtml(m.technique_name)}</strong></td>
+      <td>${escapeHtml(m.tactic)}</td>
+      <td><span class="pill danger">${escapeHtml(m.confidence)}</span></td>
+      <td>${escapeHtml((m.evidence || []).join('; '))}</td>
     </tr>
   `).join('') || '<tr><td colspan="5">No overt adversary techniques mapped.</td></tr>';
 
@@ -718,9 +763,9 @@ function renderResults(res) {
   hopsBody.innerHTML = res.headers.hops.map(h => `
     <tr>
       <td>Hop #${h.hop_index}</td>
-      <td>${h.from_host || 'unknown'}</td>
-      <td>${h.by_host || 'unknown'}</td>
-      <td class="code">${h.client_ip || '-'} ${h.is_private_ip ? '<span class="pill warning">Private</span>' : '<span class="pill danger">Public</span>'}</td>
+      <td>${escapeHtml(h.from_host || 'unknown')}</td>
+      <td>${escapeHtml(h.by_host || 'unknown')}</td>
+      <td class="code">${escapeHtml(h.client_ip || '-')} ${h.is_private_ip ? '<span class="pill warning">Private</span>' : '<span class="pill danger">Public</span>'}</td>
       <td>${h.delay_from_previous_seconds !== null ? '+' + h.delay_from_previous_seconds + 's' : '-'}</td>
     </tr>
   `).join('') || '<tr><td colspan="5">No hops extracted.</td></tr>';
@@ -729,10 +774,10 @@ function renderResults(res) {
   const urlsBody = document.getElementById('urlsBody');
   urlsBody.innerHTML = res.urls.map(u => `
     <tr>
-      <td class="code">${u.defanged_url}</td>
-      <td>${u.anchor_text || '-'}</td>
+      <td class="code">${escapeHtml(u.defanged_url)}</td>
+      <td>${escapeHtml(u.anchor_text || '-')}</td>
       <td>${u.is_mismatched_anchor ? '<span class="pill danger">MISMATCH</span>' : (u.is_ip_host ? '<span class="pill warning">IP Host</span>' : 'Standard')}</td>
-      <td>${u.threat_intel_flagged ? `<span class="pill danger">${u.threat_intel_source}</span>` : '<span class="pill success">Clean</span>'}</td>
+      <td>${u.threat_intel_flagged ? `<span class="pill danger">${escapeHtml(u.threat_intel_source)}</span>` : '<span class="pill success">Clean</span>'}</td>
       <td><strong>${u.risk_score}</strong></td>
     </tr>
   `).join('') || '<tr><td colspan="5">No URLs extracted.</td></tr>';
@@ -741,10 +786,10 @@ function renderResults(res) {
   const attBody = document.getElementById('attBody');
   attBody.innerHTML = res.attachments.map(a => `
     <tr>
-      <td><strong>${a.filename}</strong></td>
+      <td><strong>${escapeHtml(a.filename)}</strong></td>
       <td>${a.size_bytes} B</td>
-      <td>${a.original_mime}</td>
-      <td>${a.detected_mime || 'Unknown'}</td>
+      <td>${escapeHtml(a.original_mime)}</td>
+      <td>${escapeHtml(a.detected_mime || 'Unknown')}</td>
       <td class="code">${a.sha256.substring(0, 16)}...</td>
       <td>${a.is_executable ? '<span class="pill danger">EXECUTABLE</span>' : (a.has_macros ? '<span class="pill danger">MACRO</span>' : '<span class="pill success">Clean</span>')}</td>
     </tr>
@@ -752,7 +797,7 @@ function renderResults(res) {
 
   // Playbook
   const playbookList = document.getElementById('playbookList');
-  playbookList.innerHTML = res.remediation_steps.map(s => `<li>${s}</li>`).join('');
+  playbookList.innerHTML = res.remediation_steps.map(s => `<li>${escapeHtml(s)}</li>`).join('');
 
   // Load SOAR Remediation, Attack Graph & AI Triage
   loadRemediation(res.scan_id);
@@ -776,7 +821,7 @@ function downloadJSON() {
 
 async function downloadSTIX() {
   if (!currentResult) return;
-  const resp = await fetch(`/api/export/stix?scan_id=${currentResult.scan_id}`);
+  const resp = await apiFetch(`/api/export/stix?scan_id=${currentResult.scan_id}`);
   const stixData = await resp.text();
   const blob = new Blob([stixData], { type: 'application/json' });
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `stix21_${currentResult.scan_id}.json`; a.click();
@@ -784,7 +829,7 @@ async function downloadSTIX() {
 
 async function downloadHTML() {
   if (!currentResult) return;
-  const resp = await fetch(`/api/export/html?scan_id=${currentResult.scan_id}`);
+  const resp = await apiFetch(`/api/export/html?scan_id=${currentResult.scan_id}`);
   const htmlData = await resp.text();
   const blob = new Blob([htmlData], { type: 'text/html' });
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `report_${currentResult.scan_id}.html`; a.click();
@@ -792,7 +837,7 @@ async function downloadHTML() {
 
 async function copyIOCs() {
   if (!currentResult) return;
-  const resp = await fetch(`/api/export/csv?scan_id=${currentResult.scan_id}`);
+  const resp = await apiFetch(`/api/export/csv?scan_id=${currentResult.scan_id}`);
   const csvData = await resp.text();
   navigator.clipboard.writeText(csvData);
   alert('All IOCs copied to clipboard in CSV format!');
@@ -801,7 +846,7 @@ async function copyIOCs() {
 async function loadRemediation(scanId) {
   const container = document.getElementById('remediationList');
   try {
-    const resp = await fetch(`/api/remediate/${scanId}`);
+    const resp = await apiFetch(`/api/remediate/${scanId}`);
     const data = await resp.json();
     if (!data.actions || data.actions.length === 0) {
       container.innerHTML = '<p style="color: var(--text-secondary);">No automated playbooks generated.</p>';
@@ -811,13 +856,13 @@ async function loadRemediation(scanId) {
       <div style="background: var(--bg-surface-elevated); border: 1px solid var(--border-color); border-radius: 8px; padding: 14px;">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
           <div>
-            <strong style="color: var(--accent);">${act.name}</strong> 
-            <span class="pill danger" style="margin-left: 8px;">${act.platform.toUpperCase()}</span>
-            <span class="pill warning">${act.category}</span>
+            <strong style="color: var(--accent);">${escapeHtml(act.name)}</strong>
+            <span class="pill danger" style="margin-left: 8px;">${escapeHtml(act.platform.toUpperCase())}</span>
+            <span class="pill warning">${escapeHtml(act.category)}</span>
           </div>
           <button class="btn" onclick="navigator.clipboard.writeText(document.getElementById('code_${idx}').innerText); alert('Copied script to clipboard!');">Copy Script</button>
         </div>
-        <p style="color: var(--text-secondary); font-size: 13px; margin-bottom: 8px;">${act.description}</p>
+        <p style="color: var(--text-secondary); font-size: 13px; margin-bottom: 8px;">${escapeHtml(act.description)}</p>
         <pre style="background: var(--bg-base); padding: 12px; border-radius: 6px; overflow-x: auto; font-family: monospace; font-size: 12px; color: #a5b4fc;"><code id="code_${idx}">${act.code.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</code></pre>
       </div>
     `).join('');
@@ -831,7 +876,7 @@ async function executeHunt() {
   const huntBody = document.getElementById('huntBody');
   huntBody.innerHTML = '<tr><td colspan="7">Searching SOC database...</td></tr>';
   try {
-    const resp = await fetch(`/api/hunt?query=${encodeURIComponent(q)}`);
+    const resp = await apiFetch(`/api/hunt?query=${encodeURIComponent(q)}`);
     const data = await resp.json();
     if (!data.results || data.results.length === 0) {
       huntBody.innerHTML = '<tr><td colspan="7" style="color: var(--warning);">No historical incidents found.</td></tr>';
@@ -841,11 +886,11 @@ async function executeHunt() {
       <tr>
         <td class="code" style="color: var(--accent); font-weight: bold;">${r.scan_id}</td>
         <td>${r.timestamp.substring(0, 19).replace('T', ' ')}</td>
-        <td>${r.from_email}</td>
-        <td>${r.subject}</td>
-        <td class="code">${r.originating_ip || '-'}</td>
+        <td>${escapeHtml(r.from_email)}</td>
+        <td>${escapeHtml(r.subject)}</td>
+        <td class="code">${escapeHtml(r.originating_ip || '-')}</td>
         <td><strong>${r.total_score}</strong></td>
-        <td><span class="pill ${r.verdict === 'MALICIOUS' ? 'danger' : (r.verdict === 'SUSPICIOUS' ? 'warning' : 'success')}">${r.verdict}</span></td>
+        <td><span class="pill ${r.verdict === 'MALICIOUS' ? 'danger' : (r.verdict === 'SUSPICIOUS' ? 'warning' : 'success')}">${escapeHtml(r.verdict)}</span></td>
       </tr>
     `).join('');
   } catch (err) {
@@ -855,7 +900,7 @@ async function executeHunt() {
 
 async function loadIncidentGraph(scanId) {
   try {
-    const resp = await fetch(`/api/graph/${scanId}`);
+    const resp = await apiFetch(`/api/graph/${scanId}`);
     if (!resp.ok) return;
     const data = await resp.json();
     document.getElementById('graphMermaidCode').innerText = data.mermaid;
@@ -866,7 +911,7 @@ async function loadCampaigns() {
   const body = document.getElementById('campaignsBody');
   body.innerHTML = '<tr><td colspan="7">Correlating historical attack clusters...</td></tr>';
   try {
-    const resp = await fetch('/api/campaigns?min_size=1');
+    const resp = await apiFetch('/api/campaigns?min_size=1');
     const data = await resp.json();
     if (!data.campaigns || data.campaigns.length === 0) {
       body.innerHTML = '<tr><td colspan="7" style="color: var(--warning);">No correlated threat campaigns found.</td></tr>';
@@ -874,12 +919,12 @@ async function loadCampaigns() {
     }
     body.innerHTML = data.campaigns.map((c, idx) => `
       <tr>
-        <td class="code" style="color: var(--danger); font-weight: bold;">${c.campaign_id}</td>
-        <td><strong>${c.name}</strong></td>
+        <td class="code" style="color: var(--danger); font-weight: bold;">${escapeHtml(c.campaign_id)}</td>
+        <td><strong>${escapeHtml(c.name)}</strong></td>
         <td><span class="pill danger">${c.risk_score}</span></td>
         <td>${c.incident_ids.length}</td>
         <td>${c.victim_count}</td>
-        <td class="code" style="font-size: 11px;">${(c.shared_iocs || []).slice(0, 2).join(', ') || 'None'}</td>
+        <td class="code" style="font-size: 11px;">${escapeHtml((c.shared_iocs || []).slice(0, 2).join(', ') || 'None')}</td>
         <td><button class="btn" style="padding: 4px 8px; font-size: 11px;" onclick="renderCampaignGraph(${idx})">View Graph</button></td>
       </tr>
     `).join('');
@@ -920,7 +965,7 @@ async function testSiem() {
 
   log.innerText = `Testing connection to ${target.toUpperCase()} at ${url}...`;
   try {
-    const resp = await fetch('/api/siem/test', {
+    const resp = await apiFetch('/api/siem/test', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -932,12 +977,12 @@ async function testSiem() {
     });
     const data = await resp.json();
     if (data.success) {
-      log.innerHTML = `<span style="color: var(--success); font-weight: bold;">✓ Connection SUCCESS (HTTP ${data.status_code})</span>\\n${data.response_body}`;
+      log.innerHTML = `<span style="color: var(--success); font-weight: bold;">✓ Connection SUCCESS (HTTP ${data.status_code})</span>\\n${escapeHtml(data.response_body)}`;
     } else {
-      log.innerHTML = `<span style="color: var(--danger); font-weight: bold;">✗ Connection FAILED:</span> ${data.error_message}`;
+      log.innerHTML = `<span style="color: var(--danger); font-weight: bold;">✗ Connection FAILED:</span> ${escapeHtml(data.error_message)}`;
     }
   } catch (err) {
-    log.innerHTML = `<span style="color: var(--danger);">Error: ${err.message}</span>`;
+    log.innerHTML = `<span style="color: var(--danger);">Error: ${escapeHtml(err.message)}</span>`;
   }
 }
 
@@ -954,7 +999,7 @@ async function forwardSiem() {
 
   log.innerText = `Streaming incident ${currentResult.scan_id} to ${target.toUpperCase()}...`;
   try {
-    const resp = await fetch('/api/siem/forward', {
+    const resp = await apiFetch('/api/siem/forward', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -969,23 +1014,23 @@ async function forwardSiem() {
     });
     const data = await resp.json();
     if (data.success) {
-      log.innerHTML = `<span style="color: var(--success); font-weight: bold;">✓ Incident Streamed (HTTP ${data.status_code})</span>\\nEvent ID: ${currentResult.scan_id}\\nEvents Delivered: ${data.events_forwarded}\\nServer Response: ${data.response_body}`;
+      log.innerHTML = `<span style="color: var(--success); font-weight: bold;">✓ Incident Streamed (HTTP ${data.status_code})</span>\\nEvent ID: ${currentResult.scan_id}\\nEvents Delivered: ${data.events_forwarded}\\nServer Response: ${escapeHtml(data.response_body)}`;
     } else {
-      log.innerHTML = `<span style="color: var(--danger); font-weight: bold;">✗ Forwarding FAILED:</span> ${data.error_message}`;
+      log.innerHTML = `<span style="color: var(--danger); font-weight: bold;">✗ Forwarding FAILED:</span> ${escapeHtml(data.error_message)}`;
     }
   } catch (err) {
-    log.innerHTML = `<span style="color: var(--danger);">Error: ${err.message}</span>`;
+    log.innerHTML = `<span style="color: var(--danger);">Error: ${escapeHtml(err.message)}</span>`;
   }
 }
 
 async function loadAiTriage(res) {
   try {
-    const resp = await fetch('/api/ai/triage', {
+    const resp = await apiFetch('/api/ai/triage', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         subject: res.metadata.subject,
-        body_text: res.written_explanation + "\n" + (res.key_findings || []).join("\n"),
+        body_text: res.written_explanation + "\\n" + (res.key_findings || []).join("\\n"),
         from_name: res.metadata.from_name,
         from_email: res.metadata.from_email || res.metadata.from_raw,
         provider: 'offline'
@@ -1002,7 +1047,7 @@ function renderAiTriageData(data) {
   document.getElementById('aiPrimaryIntent').innerText = data.primary_intent;
   document.getElementById('aiSecondaryIntents').innerText = data.secondary_intents.length > 0 ? 'Secondary: ' + data.secondary_intents.join(', ') : 'No secondary vectors';
   document.getElementById('aiUrgencyVal').innerText = (data.urgency_score * 100).toFixed(0) + '% (Score ' + data.urgency_score + '/1.0)';
-  
+
   const vipEl = document.getElementById('aiVipAlert');
   if (data.vip_impersonation_score > 0.3) {
     vipEl.innerText = '⚠️ ELEVATED VIP / EXECUTIVE IMPERSONATION RISK (' + (data.vip_impersonation_score * 100).toFixed(0) + '%)';
@@ -1019,7 +1064,7 @@ function renderAiTriageData(data) {
 
   const phrasesEl = document.getElementById('aiPhrasesList');
   if (data.suspicious_phrases.length > 0) {
-    phrasesEl.innerHTML = data.suspicious_phrases.map(p => `<li><strong>${p}</strong></li>`).join('');
+    phrasesEl.innerHTML = data.suspicious_phrases.map(p => `<li><strong>${escapeHtml(p)}</strong></li>`).join('');
   } else {
     phrasesEl.innerHTML = '<li>No suspicious coercion phrases detected.</li>';
   }
@@ -1031,7 +1076,7 @@ async function executeAdhocTriage() {
   const text = document.getElementById('adhocText').value.trim();
   if (!text) { alert('Please enter message text to triage.'); return; }
   try {
-    const resp = await fetch('/api/ai/triage', {
+    const resp = await apiFetch('/api/ai/triage', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -1072,13 +1117,13 @@ async function executeDnsAudit() {
 
   try {
     const url = `/api/dns/verify/${encodeURIComponent(domain)}` + (ip ? `?ip=${encodeURIComponent(ip)}` : '');
-    const resp = await fetch(url);
+    const resp = await apiFetch(url);
     const data = await resp.json();
 
-    const spfStatus = data.spf.has_spf 
+    const spfStatus = data.spf.has_spf
       ? (data.spf.ip_authorized ? '<span class="pill success">AUTHORIZED</span>' : (ip ? '<span class="pill danger">UNAUTHORIZED</span>' : '<span class="pill warning">PUBLISHED</span>'))
       : '<span class="pill danger">MISSING</span>';
-    
+
     const dmarcStatus = data.dmarc.has_dmarc
       ? `<span class="pill ${data.dmarc.policy === 'none' ? 'warning' : 'success'}">${data.dmarc.policy.toUpperCase()}</span>`
       : '<span class="pill danger">MISSING</span>';
@@ -1091,27 +1136,27 @@ async function executeDnsAudit() {
       <tr>
         <td><strong>SPF (v=spf1)</strong></td>
         <td>${spfStatus}</td>
-        <td class="code">${data.spf.raw_record || 'No SPF record found.'}</td>
+        <td class="code">${escapeHtml(data.spf.raw_record || 'No SPF record found.')}</td>
       </tr>
       <tr>
         <td><strong>DMARC (_dmarc)</strong></td>
         <td>${dmarcStatus}</td>
-        <td class="code">${data.dmarc.raw_record || 'No DMARC record found.'}</td>
+        <td class="code">${escapeHtml(data.dmarc.raw_record || 'No DMARC record found.')}</td>
       </tr>
       <tr>
         <td><strong>MX Mail Exchangers</strong></td>
         <td>${mxStatus}</td>
-        <td class="code">${data.mx_records.join(', ') || 'No inbound MX records found.'}</td>
+        <td class="code">${escapeHtml(data.mx_records.join(', ') || 'No inbound MX records found.')}</td>
       </tr>
     `;
 
     const riskColor = data.risk_score >= 60 ? 'var(--danger)' : (data.risk_score >= 25 ? 'var(--warning)' : 'var(--success)');
     summary.innerHTML = `
       <div style="font-weight: bold; color: ${riskColor}; margin-bottom: 6px;">DNS Spoofing Resilience Score: ${data.risk_score}/100</div>
-      ${(data.risk_reasons || []).map(r => `<div style="color: #fca5a5;">• ${r}</div>`).join('')}
+      ${(data.risk_reasons || []).map(r => `<div style="color: #fca5a5;">• ${escapeHtml(r)}</div>`).join('')}
     `;
   } catch (err) {
-    body.innerHTML = `<tr><td colspan="3" style="color: var(--danger);">DNS audit error: ${err.message}</td></tr>`;
+    body.innerHTML = `<tr><td colspan="3" style="color: var(--danger);">DNS audit error: ${escapeHtml(err.message)}</td></tr>`;
   }
 }
 
@@ -1130,14 +1175,14 @@ async function detonateSandboxUrl() {
   document.getElementById('sandboxRiskScore').innerText = 'Executing headless redirect & DOM crawl...';
 
   try {
-    const resp = await fetch('/api/sandbox/detonate', {
+    const resp = await apiFetch('/api/sandbox/detonate', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ url, timeout })
     });
     const data = await resp.json();
 
-    const verdictColor = data.verdict === 'MALICIOUS' ? 'var(--danger)' : (data.verdict === 'SUSPICIOUS' ? 'var(--warning)' : 'var(--success)');
+    const verdictColor = data.verdict === 'MALICIOUS' ? 'var(--danger)' : (data.verdict !== 'BENIGN' ? 'var(--warning)' : 'var(--success)');
     document.getElementById('sandboxVerdict').innerHTML = `<span style="color: ${verdictColor}">${data.verdict}</span>`;
     document.getElementById('sandboxRiskScore').innerHTML = `Detonation Risk Score: <strong style="color: ${verdictColor}">${data.risk_score}/100</strong>`;
     document.getElementById('sandboxFinalUrl').innerText = data.final_url;
@@ -1148,8 +1193,8 @@ async function detonateSandboxUrl() {
     if (data.brand_impersonation && data.brand_impersonation.detected) {
       brandAlert.innerHTML = `
         <div style="background: rgba(239, 68, 68, 0.15); border: 1px solid var(--danger); padding: 12px; border-radius: 6px; color: #fca5a5; font-size: 13px;">
-          <strong>⚠️ UNAUTHORIZED BRAND CLONE DETECTED:</strong> Impersonating <span style="color: var(--warning); font-weight: bold;">${data.brand_impersonation.impersonated_brand}</span> (Confidence: ${(data.brand_impersonation.confidence * 100).toFixed(0)}%)
-          ${(data.brand_impersonation.matched_indicators || []).map(i => `<div>• ${i}</div>`).join('')}
+          <strong>⚠️ UNAUTHORIZED BRAND CLONE DETECTED:</strong> Impersonating <span style="color: var(--warning); font-weight: bold;">${escapeHtml(data.brand_impersonation.impersonated_brand)}</span> (Confidence: ${(data.brand_impersonation.confidence * 100).toFixed(0)}%)
+          ${(data.brand_impersonation.matched_indicators || []).map(i => `<div>• ${escapeHtml(i)}</div>`).join('')}
         </div>
       `;
     } else {
@@ -1163,7 +1208,7 @@ async function detonateSandboxUrl() {
         <tr>
           <td>${h.hop_number}</td>
           <td><span class="pill ${h.status_code >= 400 ? 'danger' : (h.status_code >= 300 ? 'warning' : 'success')}">${h.status_code}</span></td>
-          <td class="code" style="max-width: 450px; word-break: break-all;">${h.url}</td>
+          <td class="code" style="max-width: 450px; word-break: break-all;">${escapeHtml(h.url)}</td>
           <td>${h.elapsed_ms.toFixed(1)}</td>
         </tr>
       `).join('');
@@ -1176,8 +1221,8 @@ async function detonateSandboxUrl() {
     if (data.forms_detected && data.forms_detected.length > 0) {
       formsBody.innerHTML = data.forms_detected.map(f => `
         <tr>
-          <td class="code">${f.action}</td>
-          <td><strong>${f.method}</strong></td>
+          <td class="code">${escapeHtml(f.action)}</td>
+          <td><strong>${escapeHtml(f.method)}</strong></td>
           <td>${f.has_password_field ? '<span class="pill danger">YES</span>' : '<span class="pill success">NO</span>'}</td>
           <td>${f.is_external_post ? '<span class="pill danger">YES</span>' : '<span class="pill success">NO</span>'}</td>
         </tr>
@@ -1189,7 +1234,7 @@ async function detonateSandboxUrl() {
     // Indicators
     const indList = document.getElementById('sandboxIndicatorsList');
     if (data.suspicious_indicators && data.suspicious_indicators.length > 0) {
-      indList.innerHTML = data.suspicious_indicators.map(i => `<li>${i}</li>`).join('');
+      indList.innerHTML = data.suspicious_indicators.map(i => `<li>${escapeHtml(i)}</li>`).join('');
     } else {
       indList.innerHTML = '<li style="color: var(--success);">Clean landing page: no deceptive forms, brand clones, or evasive redirects detected.</li>';
     }
@@ -1208,7 +1253,7 @@ async function loadCases() {
 
   try {
     const url = '/api/cases' + (statusFilter ? `?status=${encodeURIComponent(statusFilter)}` : '');
-    const resp = await fetch(url);
+    const resp = await apiFetch(url);
     const cases = await resp.json();
 
     if (!cases || cases.length === 0) {
@@ -1221,22 +1266,22 @@ async function loadCases() {
       const statClass = c.status === 'CONTAINED' ? 'success' : (c.status === 'IN_TRIAGE' ? 'accent' : (c.status === 'NEW' ? 'danger' : 'secondary'));
       return `
         <tr>
-          <td><strong style="color: var(--accent);">${c.case_id}</strong></td>
-          <td><span class="pill ${sevClass}">${c.severity}</span></td>
-          <td><span class="pill ${statClass}">${c.status}</span></td>
+          <td><strong style="color: var(--accent);">${escapeHtml(c.case_id)}</strong></td>
+          <td><span class="pill ${sevClass}">${escapeHtml(c.severity)}</span></td>
+          <td><span class="pill ${statClass}">${escapeHtml(c.status)}</span></td>
           <td><strong>${c.score.toFixed(0)}</strong></td>
-          <td style="max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${c.sender}</td>
-          <td style="max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${c.subject}</td>
-          <td style="color: var(--text-secondary);">${c.assigned_analyst}</td>
+          <td style="max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(c.sender)}</td>
+          <td style="max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(c.subject)}</td>
+          <td style="color: var(--text-secondary);">${escapeHtml(c.assigned_analyst)}</td>
           <td>
-            <button class="btn" style="padding: 4px 8px; font-size: 11px;" onclick="viewCaseDetail('${c.case_id}')">View</button>
-            <button class="btn" style="padding: 4px 8px; font-size: 11px;" onclick="advanceCaseStatus('${c.case_id}', '${c.status}')">Advance</button>
+            <button class="btn" style="padding: 4px 8px; font-size: 11px;" data-case-view="${escapeHtml(c.case_id)}">View</button>
+            <button class="btn" style="padding: 4px 8px; font-size: 11px;" data-case-advance="${escapeHtml(c.case_id)}" data-status="${escapeHtml(c.status)}">Advance</button>
           </td>
         </tr>
       `;
     }).join('');
   } catch (err) {
-    tbody.innerHTML = `<tr><td colspan="8" style="color: var(--danger);">Failed to load cases: ${err.message}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="8" style="color: var(--danger);">Failed to load cases: ${escapeHtml(err.message)}</td></tr>`;
   }
 }
 
@@ -1247,7 +1292,7 @@ async function createCaseFromCurrentScan() {
   }
 
   try {
-    const resp = await fetch(`/api/cases/from-scan/${currentResult.file_hash}`, { method: 'POST' });
+    const resp = await apiFetch(`/api/cases/from-scan/${currentResult.file_hash}`, { method: 'POST' });
     if (!resp.ok) {
       const err = await resp.json();
       throw new Error(err.detail || 'Failed to create case');
@@ -1267,16 +1312,16 @@ async function viewCaseDetail(caseId) {
   modal.style.display = 'block';
 
   try {
-    const resp = await fetch(`/api/cases/${caseId}`);
+    const resp = await apiFetch(`/api/cases/${caseId}`);
     const c = await resp.json();
 
     document.getElementById('modalCaseTitle').innerText = `${c.case_id}: ${c.title}`;
     document.getElementById('modalCaseMeta').innerHTML = `
-      <strong>Status:</strong> ${c.status} | <strong>Severity:</strong> ${c.severity} | <strong>Analyst:</strong> ${c.assigned_analyst} | <strong>Risk Score:</strong> ${c.score.toFixed(1)}/100
-      <br><span style="color: var(--text-secondary);">${c.summary}</span>
+      <strong>Status:</strong> ${escapeHtml(c.status)} | <strong>Severity:</strong> ${escapeHtml(c.severity)} | <strong>Analyst:</strong> ${escapeHtml(c.assigned_analyst)} | <strong>Risk Score:</strong> ${c.score.toFixed(1)}/100
+      <br><span style="color: var(--text-secondary);">${escapeHtml(c.summary)}</span>
     `;
 
-    const timelineText = (c.timeline || []).map(n => `[${n.timestamp}] ${n.analyst}: ${n.message}`).join('\n');
+    const timelineText = (c.timeline || []).map(n => `[${n.timestamp}] ${n.analyst}: ${n.message}`).join('\\n');
     document.getElementById('modalCaseTimeline').innerText = timelineText || 'No timeline entries recorded.';
   } catch (err) {
     alert('Error loading case detail: ' + err.message);
@@ -1289,7 +1334,7 @@ async function submitCaseNote() {
   if (!note) return;
 
   try {
-    await fetch(`/api/cases/${selectedCaseId}`, {
+    await apiFetch(`/api/cases/${selectedCaseId}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ note, note_analyst: 'web-analyst' })
@@ -1310,7 +1355,7 @@ async function advanceCaseStatus(caseId, currentStatus) {
   else if (currentStatus.startsWith('CLOSED')) nextStatus = 'IN_TRIAGE';
 
   try {
-    await fetch(`/api/cases/${caseId}`, {
+    await apiFetch(`/api/cases/${caseId}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ status: nextStatus, note: `Analyst advanced case to ${nextStatus}` })
@@ -1324,7 +1369,7 @@ async function advanceCaseStatus(caseId, currentStatus) {
 // Tab 14: Threat Feeds & Blocklists
 async function loadFeedStats() {
   try {
-    const resp = await fetch('/api/feeds/stats');
+    const resp = await apiFetch('/api/feeds/stats');
     const data = await resp.json();
     document.getElementById('statTotalIocs').innerText = (data.total_indicators || 0).toLocaleString();
     const byType = data.by_type || {};
@@ -1340,7 +1385,7 @@ async function syncFeeds() {
   const source = document.getElementById('feedSourceSelect').value;
   alert('Synchronizing threat feeds in background...');
   try {
-    const resp = await fetch('/api/feeds/sync', {
+    const resp = await apiFetch('/api/feeds/sync', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ source })
@@ -1360,24 +1405,24 @@ async function searchFeeds() {
   tbody.innerHTML = '<tr><td colspan="6" style="color: var(--text-secondary);">Querying threat indicators...</td></tr>';
 
   try {
-    const resp = await fetch(`/api/feeds/search?query=${encodeURIComponent(q)}`);
+    const resp = await apiFetch(`/api/feeds/search?query=${encodeURIComponent(q)}`);
     const data = await resp.json();
     if (!data || data.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="6" style="color: var(--success);">No malicious indicators found matching "${q}".</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="6" style="color: var(--success);">No malicious indicators found matching "${escapeHtml(q)}".</td></tr>`;
       return;
     }
     tbody.innerHTML = data.map(i => `
       <tr>
         <td><span class="pill ${i.indicator_type === 'IP' ? 'danger' : 'warning'}">${i.indicator_type}</span></td>
-        <td class="code" style="max-width: 320px; word-break: break-all;">${i.value}</td>
-        <td><strong>${i.threat_type}</strong></td>
-        <td style="color: var(--text-secondary);">${i.source}</td>
+        <td class="code" style="max-width: 320px; word-break: break-all;">${escapeHtml(i.value)}</td>
+        <td><strong>${escapeHtml(i.threat_type)}</strong></td>
+        <td style="color: var(--text-secondary);">${escapeHtml(i.source)}</td>
         <td><strong>${i.confidence.toFixed(0)}%</strong></td>
         <td style="color: var(--text-secondary);">${i.last_seen.substring(0, 10)}</td>
       </tr>
     `).join('');
   } catch (err) {
-    tbody.innerHTML = `<tr><td colspan="6" style="color: var(--danger);">Search error: ${err.message}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="6" style="color: var(--danger);">Search error: ${escapeHtml(err.message)}</td></tr>`;
   }
 }
 
@@ -1391,7 +1436,7 @@ async function generateShiftHandoff() {
 
   try {
     const url = `/api/reports/shift-handoff?outgoing=${encodeURIComponent(outgoing)}&incoming=${encodeURIComponent(incoming)}&shift=${encodeURIComponent(shift)}&format=markdown`;
-    const resp = await fetch(url);
+    const resp = await apiFetch(url);
     const text = await resp.text();
     pre.innerText = text;
   } catch (err) {
@@ -1406,7 +1451,7 @@ async function generateCisoBriefing() {
 
   try {
     const url = `/api/reports/executive?period=${encodeURIComponent(period)}&format=markdown`;
-    const resp = await fetch(url);
+    const resp = await apiFetch(url);
     const text = await resp.text();
     pre.innerText = text;
   } catch (err) {
@@ -1419,7 +1464,7 @@ async function runDetectionBenchmark() {
   const pre = document.getElementById('benchmarkOutput');
   pre.innerText = 'Running PhishGuard Golden Corpus Benchmark...';
   try {
-    const resp = await fetch('/api/benchmark/run?include_synthetic=true', { method: 'POST' });
+    const resp = await apiFetch('/api/benchmark/run?include_synthetic=true', { method: 'POST' });
     const data = await resp.json();
     document.getElementById('benchAccuracy').innerText = (data.accuracy * 100).toFixed(1) + '%';
     document.getElementById('benchPrecRec').innerText = (data.precision * 100).toFixed(0) + '% / ' + (data.recall * 100).toFixed(0) + '%';
@@ -1444,7 +1489,7 @@ async function runSoarOrchestration() {
   try {
     const formData = new FormData();
     formData.append('file', fileInput.files[0]);
-    const resp = await fetch(`/api/orchestrate?dry_run=${dryRun}`, { method: 'POST', body: formData });
+    const resp = await apiFetch(`/api/orchestrate?dry_run=${dryRun}`, { method: 'POST', body: formData });
     const data = await resp.json();
     pre.innerText = JSON.stringify(data, null, 2);
   } catch (err) {
