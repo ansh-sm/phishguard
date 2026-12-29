@@ -57,3 +57,5 @@ report.json
 *.report.json
 test_*.eml
 generated_*.eml
+
+.vercel
