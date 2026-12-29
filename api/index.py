@@ -4,9 +4,9 @@ import os
 import sys
 from pathlib import Path
 
-if os.environ.get("VERCEL"):
-    os.environ.setdefault("HOME", "/tmp")
-    os.environ.setdefault("PHISHGUARD_DB_PATH", "/tmp/phishguard_soc.db")
+if os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"):
+    os.environ["HOME"] = "/tmp"
+    os.environ.setdefault("PHISHGUARD_SOC_DB", "/tmp/phishguard_soc.db")
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 SRC_DIR = ROOT_DIR / "src"
