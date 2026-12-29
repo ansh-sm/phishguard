@@ -9,7 +9,7 @@ from phishguard.diagnostics import SystemDiagnostics, SystemHealthReport
 from phishguard.server.app import app as fastapi_app
 
 runner = CliRunner()
-client = TestClient(fastapi_app)
+client = TestClient(fastapi_app, headers={"X-API-Key": "test-key"})
 
 
 def test_diagnostics_run_all_healthy():

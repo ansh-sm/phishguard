@@ -16,7 +16,7 @@ from phishguard.feeds import (
 from phishguard.server.app import app as fastapi_app
 
 runner = CliRunner()
-client = TestClient(fastapi_app)
+client = TestClient(fastapi_app, headers={"X-API-Key": "test-key"})
 
 
 def test_cli_feed_sync_and_search():

@@ -12,6 +12,7 @@ class DetonationVerdict(str, Enum):
     BENIGN = "BENIGN"
     SUSPICIOUS = "SUSPICIOUS"
     MALICIOUS = "MALICIOUS"
+    INDETERMINATE = "INDETERMINATE"
 
 
 class RedirectHop(BaseModel):

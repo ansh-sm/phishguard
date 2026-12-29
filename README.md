@@ -211,3 +211,25 @@ pytest -v
 ## License
 
 [MIT](LICENSE)
+
+
+## API authentication and URL analysis
+
+Set a strong, randomly generated `PHISHGUARD_API_KEY` before starting the web server.
+Requests to `/api/*` other than `/api/health` require the `X-API-Key` header.
+Without a configured key, protected endpoints return 503. The dashboard prompts
+for the key and retains it in memory until the page is reloaded.
+
+For example, in PowerShell
+
+```powershell
+$env:PHISHGUARD_API_KEY = python -c "import secrets; print(secrets.token_urlsafe(32))"
+phishguard serve --host 127.0.0.1 --port 8000
+```
+
+Use TLS and an authenticated reverse proxy for remote access. Configure request
+body limits at the proxy as well. The analysis pipeline accepts up to 10 MiB
+per email. URL analysis resolves and pins public addresses per hop, verifies TLS,
+and limits response size. Failed or blocked fetches return `INDETERMINATE`.
+Use an isolated network environment for untrusted URLs. Application-level
+checks cannot replace egress controls.

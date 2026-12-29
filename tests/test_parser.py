@@ -54,3 +54,46 @@ def test_parse_benign_newsletter(parser: EmlParser, samples_dir: Path):
     assert "Issue #142" in parsed.metadata.subject
     assert len(parsed.received_headers) == 1
     assert "unsubscribe" in parsed.plain_body.lower()
+
+
+def test_nested_message_is_not_duplicated_in_parent(parser):
+    from email.message import EmailMessage
+
+    inner = EmailMessage()
+    inner.set_content("Nested unique body")
+    outer = EmailMessage()
+    outer.set_content("Outer body")
+    outer.add_attachment(inner)
+    parsed = parser.parse_bytes(outer.as_bytes())
+    assert "Nested unique body" not in parsed.plain_body
+    assert len(parsed.nested_messages) == 1
+    assert "Nested unique body" in parsed.nested_messages[0].plain_body
+
+
+def test_mime_part_and_size_limits(parser, monkeypatch):
+    from email.message import EmailMessage
+    import phishguard.parser.eml_parser as module
+
+    msg = EmailMessage()
+    msg.set_content("Body")
+    msg.add_attachment(b"data", maintype="application", subtype="octet-stream", filename="a.bin")
+    monkeypatch.setattr(module, "MAX_MIME_PARTS", 2)
+    with pytest.raises(ValueError, match="part limit"):
+        parser.parse_bytes(msg.as_bytes())
+    monkeypatch.setattr(module, "MAX_MESSAGE_BYTES", 3)
+    with pytest.raises(ValueError, match="exceeds"):
+        parser.parse_bytes(b"1234")
+
+
+def test_mime_depth_limit(parser, monkeypatch):
+    from email.message import EmailMessage
+    import phishguard.parser.eml_parser as module
+
+    inner = EmailMessage()
+    inner.set_content("Inner")
+    outer = EmailMessage()
+    outer.set_content("Outer")
+    outer.add_attachment(inner)
+    monkeypatch.setattr(module, "MAX_MIME_DEPTH", 1)
+    with pytest.raises(ValueError, match="nesting limit"):
+        parser.parse_bytes(outer.as_bytes())
