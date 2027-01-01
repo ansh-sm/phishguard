@@ -1136,6 +1136,7 @@ function renderResults(res) {
   prefillDns(res);
 }
 
+const _autoLoadedTabs = new Set();
 function switchTab(tabId) {
   document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
   document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
@@ -1143,6 +1144,17 @@ function switchTab(tabId) {
   if (target) target.classList.add('active');
   const btn = document.querySelector(`.tab-btn[data-tab="${tabId}"]`);
   if (btn) btn.classList.add('active');
+
+  if (tabId === 'tabBenchmark' && !_autoLoadedTabs.has(tabId)) {
+    _autoLoadedTabs.add(tabId);
+    runDetectionBenchmark();
+  } else if (apiKey && !_autoLoadedTabs.has(tabId)) {
+    if (tabId === 'tabHunting') { _autoLoadedTabs.add(tabId); executeHunt(); }
+    else if (tabId === 'tabCampaigns') { _autoLoadedTabs.add(tabId); loadCampaigns(); }
+    else if (tabId === 'tabCases') { _autoLoadedTabs.add(tabId); loadCases(); }
+    else if (tabId === 'tabFeeds') { _autoLoadedTabs.add(tabId); loadFeedStats(); }
+    else if (tabId === 'tabReports') { _autoLoadedTabs.add(tabId); generateShiftHandoff(); generateCisoBriefing(); }
+  }
 }
 
 function downloadJSON() {
