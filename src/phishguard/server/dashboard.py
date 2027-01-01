@@ -860,7 +860,17 @@ function safeLink(value) {
   } catch (_) { return '#'; }
 }
 function isPublicDemoPath(pathname) {
-  return pathname === '/api/health' || pathname === '/api/doctor' || pathname === '/api/benchmark/run' || pathname.startsWith('/api/scan-sample/') || pathname.startsWith('/api/preview/');
+  return (
+    pathname === '/api/health' ||
+    pathname === '/api/doctor' ||
+    pathname === '/api/benchmark/run' ||
+    pathname === '/api/ai/triage' ||
+    pathname.startsWith('/api/scan-sample/') ||
+    pathname.startsWith('/api/preview/') ||
+    pathname.startsWith('/api/remediate/') ||
+    pathname.startsWith('/api/graph/') ||
+    pathname.startsWith('/api/export/')
+  );
 }
 async function apiFetch(input, options = {}) {
   const url = new URL(input, window.location.origin);
@@ -869,14 +879,18 @@ async function apiFetch(input, options = {}) {
   }
   const publicDemo = isPublicDemoPath(url.pathname);
   if (!apiKey && !publicDemo) {
-    const barVal = (document.getElementById('apiKeyInput')?.value || '').trim();
-    apiKey = barVal || window.prompt('Enter the PhishGuard API key') || '';
-    if (apiKey) {
+    const inputEl = document.getElementById('apiKeyInput');
+    const barVal = (inputEl?.value || '').trim();
+    if (barVal) {
+      apiKey = barVal;
       sessionStorage.setItem('phishguard_api_key', apiKey);
       updateApiKeyUI();
+    } else {
+      if (inputEl) inputEl.focus();
+      showToast('Enter X-API-Key in the top-right bar to run protected actions', 'error');
+      throw new Error('API key required in top-right bar');
     }
   }
-  if (!apiKey && !publicDemo) throw new Error('An API key is required — enter it in the top-right bar');
   const headers = new Headers(options.headers || {});
   if (apiKey) headers.set('X-API-Key', apiKey);
   const response = await fetch(url, {...options, headers, redirect: 'error'});

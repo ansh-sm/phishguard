@@ -67,10 +67,14 @@ PUBLIC_DEMO_PATHS = (
     "/api/health",
     "/api/doctor",
     "/api/benchmark/run",
+    "/api/ai/triage",
 )
 PUBLIC_DEMO_PREFIXES = (
     "/api/scan-sample/",
     "/api/preview/",
+    "/api/remediate/",
+    "/api/graph/",
+    "/api/export/",
 )
 
 
