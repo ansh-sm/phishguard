@@ -46,3 +46,15 @@ async def test_api_scan_upload(samples_dir: Path):
         assert "scan_id" in data
         assert data["verdict"] == "MALICIOUS"
         assert data["score"]["total_score"] >= 60.0
+
+
+@pytest.mark.asyncio
+async def test_api_scan_builtin_sample():
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test", headers={"X-API-Key": "test-key"}) as client:
+        resp = await client.post("/api/scan-sample/phishing_account_alert")
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["verdict"] == "MALICIOUS"
+
+        resp_bad = await client.post("/api/scan-sample/not_a_real_sample")
+        assert resp_bad.status_code == 404

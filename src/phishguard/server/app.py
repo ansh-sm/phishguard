@@ -156,6 +156,33 @@ async def scan_eml(
     return result
 
 
+BUILTIN_SAMPLES = {
+    "phishing_account_alert": "phishing_account_alert.eml",
+    "ceo_fraud_wire_transfer": "ceo_fraud_wire_transfer.eml",
+    "quishing_mfa_lure": "quishing_mfa_lure.eml",
+    "weaponized_invoice_attachment": "weaponized_invoice_attachment.eml",
+    "benign_newsletter": "benign_newsletter.eml",
+}
+
+
+@app.post("/api/scan-sample/{sample_name}", response_model=ScanResult)
+async def scan_builtin_sample(
+    sample_name: str,
+    offline: bool = Query(True, description="Disable external network API queries"),
+):
+    """Analyze a built-in golden sample .eml file for instant interactive triage."""
+    filename = BUILTIN_SAMPLES.get(sample_name)
+    if not filename:
+        raise HTTPException(status_code=404, detail="Unknown sample name")
+    sample_path = Path("samples") / filename
+    if not sample_path.is_file():
+        raise HTTPException(status_code=404, detail="Sample file not found on server")
+    parsed = parse_uploaded_email(sample_path.read_bytes(), filename)
+    result = await _run_analysis(parsed, offline=offline)
+    SCAN_CACHE[result.scan_id] = result
+    return result
+
+
 @app.get("/api/export/csv")
 async def export_csv(scan_id: str = Query(...)):
     """Export IOCs for a scan as CSV."""
