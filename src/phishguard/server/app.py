@@ -63,10 +63,23 @@ def parse_uploaded_email(content: bytes, filename: str) -> ParsedEmail:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+PUBLIC_DEMO_PATHS = (
+    "/api/health",
+    "/api/doctor",
+    "/api/benchmark/run",
+)
+PUBLIC_DEMO_PREFIXES = (
+    "/api/scan-sample/",
+    "/api/preview/",
+)
+
+
 @app.middleware("http")
 async def require_api_key(request: Request, call_next):
     """Protect API data and actions. Configure PHISHGUARD_API_KEY before serving."""
-    if request.url.path.startswith("/api/") and request.url.path != "/api/health":
+    path = request.url.path
+    is_public_demo = path in PUBLIC_DEMO_PATHS or any(path.startswith(p) for p in PUBLIC_DEMO_PREFIXES)
+    if path.startswith("/api/") and not is_public_demo:
         expected = os.environ.get("PHISHGUARD_API_KEY", "").strip()
         if not expected:
             return JSONResponse(status_code=503, content={"detail": "API key is not configured"})
@@ -88,8 +101,9 @@ async def read_email_upload(file: UploadFile) -> bytes:
         raise HTTPException(status_code=400, detail="Uploaded file is empty")
     return content
 
-# In-memory store for recent scans
+# In-memory store for recent scans and safe previews
 SCAN_CACHE: dict[str, ScanResult] = {}
+PREVIEW_CACHE: dict[str, dict] = {}
 iocs_extractor = IOCExtractor()
 iocs_exporter = IOCExporter()
 html_reporter = HtmlReporter()
@@ -152,8 +166,45 @@ async def scan_eml(
 
     result = await _run_analysis(parsed, offline=offline)
     SCAN_CACHE[result.scan_id] = result
+    PREVIEW_CACHE[result.scan_id] = {
+        "plain_body": parsed.plain_body or "",
+        "html_body": parsed.html_body or "",
+        "headers": parsed.auth_results_headers or {},
+    }
 
     return result
+
+
+class RawEmailRequest(BaseModel):
+    raw_email: str
+    offline: bool = True
+
+
+@app.post("/api/scan-raw", response_model=ScanResult)
+async def scan_raw_email(payload: RawEmailRequest):
+    """Analyze pasted raw RFC 5322 email text or headers."""
+    raw_bytes = payload.raw_email.encode("utf-8", errors="replace")
+    if not raw_bytes.strip():
+        raise HTTPException(status_code=400, detail="Email content is empty")
+    if len(raw_bytes) > MAX_EMAIL_BYTES:
+        raise HTTPException(status_code=413, detail="Email exceeds 10 MiB")
+    parsed = parse_uploaded_email(raw_bytes, "pasted.eml")
+    result = await _run_analysis(parsed, offline=payload.offline)
+    SCAN_CACHE[result.scan_id] = result
+    PREVIEW_CACHE[result.scan_id] = {
+        "plain_body": parsed.plain_body or "",
+        "html_body": parsed.html_body or "",
+        "headers": parsed.auth_results_headers or {},
+    }
+    return result
+
+
+@app.get("/api/preview/{scan_id}")
+async def get_safe_preview(scan_id: str):
+    """Return cached plain/html body and headers for sandboxed browser preview."""
+    if scan_id not in PREVIEW_CACHE:
+        raise HTTPException(status_code=404, detail="Preview not found for scan ID")
+    return PREVIEW_CACHE[scan_id]
 
 
 BUILTIN_SAMPLES = {
@@ -180,6 +231,11 @@ async def scan_builtin_sample(
     parsed = parse_uploaded_email(sample_path.read_bytes(), filename)
     result = await _run_analysis(parsed, offline=offline)
     SCAN_CACHE[result.scan_id] = result
+    PREVIEW_CACHE[result.scan_id] = {
+        "plain_body": parsed.plain_body or "",
+        "html_body": parsed.html_body or "",
+        "headers": parsed.auth_results_headers or {},
+    }
     return result
 
 

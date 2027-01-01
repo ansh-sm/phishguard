@@ -152,28 +152,45 @@ DASHBOARD_HTML = """<!DOCTYPE html>
   .btn-primary { background: var(--accent); color: #070b14; border-color: var(--accent); }
   .btn-primary:hover { filter: brightness(1.1); }
 
-  /* Navigation Tabs */
-  .tabs-shell {
+  /* Workspace Sidebar + Main Panel */
+  .workspace-grid { display: grid; grid-template-columns: 230px 1fr; gap: 18px; align-items: start; }
+  @media (max-width: 900px) { .workspace-grid { grid-template-columns: 1fr; } }
+  .sidebar {
     background: var(--bg-surface);
     border: 1px solid var(--border-color);
     border-radius: 12px;
-    padding: 10px;
-    margin-bottom: 18px;
+    padding: 12px;
+    position: sticky;
+    top: 16px;
   }
-  .tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+  .sidebar-group { margin-bottom: 14px; }
+  .sidebar-group:last-child { margin-bottom: 0; }
+  .sidebar-title { font-size: 10.5px; font-weight: 800; color: var(--text-secondary); letter-spacing: 0.08em; text-transform: uppercase; padding: 4px 10px 6px; }
+  .tabs { display: flex; flex-direction: column; gap: 3px; }
   .tab-btn {
     background: transparent;
     border: 1px solid transparent;
     color: var(--text-secondary);
-    padding: 7px 12px;
+    padding: 7px 10px;
     border-radius: 7px;
     font-size: 12.5px;
     font-weight: 600;
     cursor: pointer;
+    text-align: left;
     transition: all 0.15s;
+    width: 100%;
   }
   .tab-btn:hover { color: var(--text-primary); background: rgba(255, 255, 255, 0.04); }
   .tab-btn.active { color: #070b14; background: var(--accent); border-color: var(--accent); font-weight: 700; }
+
+  .input-mode-tabs { display: flex; gap: 8px; margin-bottom: 12px; }
+  .mode-btn { background: var(--bg-base); color: var(--text-secondary); border: 1px solid var(--border-color); padding: 6px 12px; border-radius: 7px; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .mode-btn.active { background: var(--accent); color: #070b14; border-color: var(--accent); }
+  #rawEmailPane { display: none; }
+  #rawEmailInput {
+    width: 100%; min-height: 120px; background: rgba(7, 11, 20, 0.75); color: var(--text-primary);
+    border: 1px solid var(--border-color); border-radius: 8px; padding: 10px; font-family: "SFMono-Regular", Consolas, monospace; font-size: 12px; resize: vertical;
+  }
 
   /* Content Cards */
   .tab-content { display: none; }
@@ -215,15 +232,27 @@ DASHBOARD_HTML = """<!DOCTYPE html>
     </div>
   </header>
 
-  <!-- Upload Area + Built-in Samples -->
+  <!-- Upload Area + Paste Raw Email + Built-in Samples -->
   <div class="hero-panel">
-    <div class="drop-zone" id="dropZone" onclick="document.getElementById('fileInput').click()">
-      <input type="file" id="fileInput" accept=".eml" onchange="handleFileSelect(event)">
-      <h3>Drop an .eml file here to analyze</h3>
-      <p>or click to browse — parses MIME structure, headers, URLs, attachments, YARA signatures, and MITRE ATT&amp;CK</p>
+    <div class="input-mode-tabs">
+      <button class="mode-btn active" id="modeUploadBtn" onclick="switchInputMode('upload')">Upload .eml File</button>
+      <button class="mode-btn" id="modePasteBtn" onclick="switchInputMode('paste')">Paste Raw Email / Headers</button>
+    </div>
+    <div id="uploadEmailPane">
+      <div class="drop-zone" id="dropZone" onclick="document.getElementById('fileInput').click()">
+        <input type="file" id="fileInput" accept=".eml" onchange="handleFileSelect(event)">
+        <h3>Drop an .eml file here to analyze</h3>
+        <p>or click to browse — parses MIME structure, headers, URLs, attachments, YARA signatures, and MITRE ATT&amp;CK</p>
+      </div>
+    </div>
+    <div id="rawEmailPane">
+      <textarea id="rawEmailInput" placeholder="Paste raw RFC 5322 email source or suspicious headers here..."></textarea>
+      <div style="display: flex; justify-content: flex-end; margin-top: 8px;">
+        <button class="btn btn-primary" onclick="scanRawEmail()">Analyze Pasted Email</button>
+      </div>
     </div>
     <div class="samples-bar">
-      <span class="samples-label">Quick-Try Samples:</span>
+      <span class="samples-label">Quick-Try Samples (No Key Needed):</span>
       <button class="sample-chip" onclick="scanSample('phishing_account_alert')">PayPal Credential Phish</button>
       <button class="sample-chip" onclick="scanSample('ceo_fraud_wire_transfer')">CEO Wire Fraud (BEC)</button>
       <button class="sample-chip" onclick="scanSample('quishing_mfa_lure')">Quishing QR Lure</button>
@@ -284,29 +313,58 @@ DASHBOARD_HTML = """<!DOCTYPE html>
     </div>
   </div>
 
-  <!-- Workspace Tabs (Always Accessible) -->
-  <div class="tabs-shell">
-    <div class="tabs">
-      <button class="tab-btn active" data-tab="tabOverview" onclick="switchTab('tabOverview')">Overview</button>
-      <button class="tab-btn" data-tab="tabMitre" onclick="switchTab('tabMitre')">MITRE ATT&amp;CK</button>
-      <button class="tab-btn" data-tab="tabHops" onclick="switchTab('tabHops')">Hop Tracer</button>
-      <button class="tab-btn" data-tab="tabURLs" onclick="switchTab('tabURLs')">URLs &amp; Intel</button>
-      <button class="tab-btn" data-tab="tabAttachments" onclick="switchTab('tabAttachments')">Attachments &amp; YARA</button>
-      <button class="tab-btn" data-tab="tabPlaybook" onclick="switchTab('tabPlaybook')">Playbook</button>
-      <button class="tab-btn" data-tab="tabRemediation" onclick="switchTab('tabRemediation')">SOAR Scripts</button>
-      <button class="tab-btn" data-tab="tabAiIntent" onclick="switchTab('tabAiIntent')">AI Intent</button>
-      <button class="tab-btn" data-tab="tabDnsAudit" onclick="switchTab('tabDnsAudit')">DNS Audit</button>
-      <button class="tab-btn" data-tab="tabSandbox" onclick="switchTab('tabSandbox')">URL Sandbox</button>
-      <button class="tab-btn" data-tab="tabCases" onclick="switchTab('tabCases')">SOC Cases</button>
-      <button class="tab-btn" data-tab="tabHunting" onclick="switchTab('tabHunting')">Threat Hunting</button>
-      <button class="tab-btn" data-tab="tabCampaigns" onclick="switchTab('tabCampaigns')">Campaigns &amp; Graph</button>
-      <button class="tab-btn" data-tab="tabFeeds" onclick="switchTab('tabFeeds')">Threat Feeds</button>
-      <button class="tab-btn" data-tab="tabSiem" onclick="switchTab('tabSiem')">SIEM Stream</button>
-      <button class="tab-btn" data-tab="tabReports" onclick="switchTab('tabReports')">Shift &amp; CISO</button>
-      <button class="tab-btn" data-tab="tabBenchmark" onclick="switchTab('tabBenchmark')">Benchmark</button>
-      <button class="tab-btn" data-tab="tabOrchestrator" onclick="switchTab('tabOrchestrator')">SOAR Orchestrator</button>
+  <!-- Workspace: Left Sidebar + Main Panel -->
+  <div class="workspace-grid">
+    <aside class="sidebar">
+      <div class="sidebar-group">
+        <div class="sidebar-title">Email Forensics</div>
+        <div class="tabs">
+          <button class="tab-btn active" data-tab="tabOverview" onclick="switchTab('tabOverview')">Overview</button>
+          <button class="tab-btn" data-tab="tabSafePreview" onclick="switchTab('tabSafePreview')">Safe Preview</button>
+          <button class="tab-btn" data-tab="tabMitre" onclick="switchTab('tabMitre')">MITRE ATT&amp;CK</button>
+          <button class="tab-btn" data-tab="tabHops" onclick="switchTab('tabHops')">Hop Tracer</button>
+          <button class="tab-btn" data-tab="tabURLs" onclick="switchTab('tabURLs')">URLs &amp; Intel</button>
+          <button class="tab-btn" data-tab="tabAttachments" onclick="switchTab('tabAttachments')">Attachments &amp; YARA</button>
+          <button class="tab-btn" data-tab="tabAiIntent" onclick="switchTab('tabAiIntent')">AI Intent</button>
+        </div>
+      </div>
+      <div class="sidebar-group">
+        <div class="sidebar-title">Response &amp; SOAR</div>
+        <div class="tabs">
+          <button class="tab-btn" data-tab="tabPlaybook" onclick="switchTab('tabPlaybook')">Playbook</button>
+          <button class="tab-btn" data-tab="tabRemediation" onclick="switchTab('tabRemediation')">SOAR Scripts</button>
+          <button class="tab-btn" data-tab="tabOrchestrator" onclick="switchTab('tabOrchestrator')">SOAR Orchestrator</button>
+          <button class="tab-btn" data-tab="tabCases" onclick="switchTab('tabCases')">SOC Cases</button>
+          <button class="tab-btn" data-tab="tabSiem" onclick="switchTab('tabSiem')">SIEM Stream</button>
+        </div>
+      </div>
+      <div class="sidebar-group">
+        <div class="sidebar-title">Threat Intel &amp; Ops</div>
+        <div class="tabs">
+          <button class="tab-btn" data-tab="tabSandbox" onclick="switchTab('tabSandbox')">URL Sandbox</button>
+          <button class="tab-btn" data-tab="tabDnsAudit" onclick="switchTab('tabDnsAudit')">DNS Audit</button>
+          <button class="tab-btn" data-tab="tabHunting" onclick="switchTab('tabHunting')">Threat Hunting</button>
+          <button class="tab-btn" data-tab="tabCampaigns" onclick="switchTab('tabCampaigns')">Campaigns &amp; Graph</button>
+          <button class="tab-btn" data-tab="tabFeeds" onclick="switchTab('tabFeeds')">Threat Feeds</button>
+          <button class="tab-btn" data-tab="tabReports" onclick="switchTab('tabReports')">Shift &amp; CISO</button>
+          <button class="tab-btn" data-tab="tabBenchmark" onclick="switchTab('tabBenchmark')">Benchmark</button>
+        </div>
+      </div>
+    </aside>
+
+    <div class="workspace-main">
+
+    <!-- Safe Preview Tab -->
+    <div id="tabSafePreview" class="tab-content">
+      <div class="card">
+        <h4>Sandboxed Visual Email Preview (Scripts &amp; Network Disabled)</h4>
+        <iframe id="safeEmailFrame" sandbox="" style="width: 100%; height: 360px; background: #ffffff; border: 1px solid var(--border-color); border-radius: 8px;"></iframe>
+      </div>
+      <div class="card">
+        <h4>Raw Authentication &amp; Envelope Headers</h4>
+        <pre id="safeHeadersPre" style="background: var(--bg-base); padding: 12px; border-radius: 8px; font-size: 12px; max-height: 240px; overflow-y: auto; color: #a5b4fc; font-family: monospace;">Scan an email to inspect raw headers and sandboxed HTML body.</pre>
+      </div>
     </div>
-  </div>
 
     <!-- Tab 1: Overview -->
     <div id="tabOverview" class="tab-content active">
@@ -742,6 +800,8 @@ DASHBOARD_HTML = """<!DOCTYPE html>
         <pre id="orchestratorOutput" style="background: var(--bg-base); padding: 12px; border-radius: 6px; font-size: 12px; max-height: 280px; overflow-y: auto; color: var(--text-primary); font-family: monospace;">Select a .eml sample and click "Execute Playbook" to view the audited SOAR execution steps.</pre>
       </div>
     </div>
+    </div>
+  </div>
 </div>
 <div id="toastContainer"></div>
 
@@ -799,12 +859,16 @@ function safeLink(value) {
     return url.protocol === 'https:' ? escapeHtml(url.href) : '#';
   } catch (_) { return '#'; }
 }
+function isPublicDemoPath(pathname) {
+  return pathname === '/api/health' || pathname === '/api/doctor' || pathname === '/api/benchmark/run' || pathname.startsWith('/api/scan-sample/') || pathname.startsWith('/api/preview/');
+}
 async function apiFetch(input, options = {}) {
   const url = new URL(input, window.location.origin);
   if (url.origin !== window.location.origin || !url.pathname.startsWith('/api/')) {
     throw new Error('Invalid API destination');
   }
-  if (!apiKey) {
+  const publicDemo = isPublicDemoPath(url.pathname);
+  if (!apiKey && !publicDemo) {
     const barVal = (document.getElementById('apiKeyInput')?.value || '').trim();
     apiKey = barVal || window.prompt('Enter the PhishGuard API key') || '';
     if (apiKey) {
@@ -812,11 +876,11 @@ async function apiFetch(input, options = {}) {
       updateApiKeyUI();
     }
   }
-  if (!apiKey) throw new Error('An API key is required — enter it in the top-right bar');
+  if (!apiKey && !publicDemo) throw new Error('An API key is required — enter it in the top-right bar');
   const headers = new Headers(options.headers || {});
-  headers.set('X-API-Key', apiKey);
+  if (apiKey) headers.set('X-API-Key', apiKey);
   const response = await fetch(url, {...options, headers, redirect: 'error'});
-  if (response.status === 401) {
+  if (response.status === 401 && !publicDemo) {
     apiKey = '';
     sessionStorage.removeItem('phishguard_api_key');
     updateApiKeyUI();
@@ -851,6 +915,57 @@ dropZone.addEventListener('drop', (e) => {
 
 function handleFileSelect(event) {
   if (event.target.files.length > 0) uploadFile(event.target.files[0]);
+}
+
+function switchInputMode(mode) {
+  const up = document.getElementById('uploadEmailPane');
+  const raw = document.getElementById('rawEmailPane');
+  const bUp = document.getElementById('modeUploadBtn');
+  const bRaw = document.getElementById('modePasteBtn');
+  if (mode === 'paste') {
+    up.style.display = 'none'; raw.style.display = 'block';
+    bUp.classList.remove('active'); bRaw.classList.add('active');
+  } else {
+    up.style.display = 'block'; raw.style.display = 'none';
+    bUp.classList.add('active'); bRaw.classList.remove('active');
+  }
+}
+
+async function scanRawEmail() {
+  const rawText = (document.getElementById('rawEmailInput')?.value || '').trim();
+  if (!rawText) { showToast('Paste raw email content first', 'error'); return; }
+  document.getElementById('loading').style.display = 'block';
+  document.getElementById('resultsArea').style.display = 'none';
+  try {
+    const resp = await apiFetch('/api/scan-raw', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ raw_email: rawText, offline: true }),
+    });
+    if (!resp.ok) throw new Error('Scan failed (' + resp.status + ')');
+    const data = await resp.json();
+    currentResult = data;
+    renderResults(data);
+    switchTab('tabOverview');
+    showToast(`Pasted email analyzed: ${data.verdict}`, 'success');
+  } catch (err) {
+    showToast('Error scanning pasted email: ' + err.message, 'error');
+  } finally {
+    document.getElementById('loading').style.display = 'none';
+  }
+}
+
+async function loadSafePreview(scanId) {
+  const frame = document.getElementById('safeEmailFrame');
+  const pre = document.getElementById('safeHeadersPre');
+  if (!frame || !pre) return;
+  try {
+    const resp = await apiFetch(`/api/preview/${encodeURIComponent(scanId)}`);
+    if (!resp.ok) return;
+    const data = await resp.json();
+    frame.srcdoc = data.html_body || `<pre style="font-family:sans-serif;white-space:pre-wrap;padding:12px;">${escapeHtml(data.plain_body || '(Empty body)')}</pre>`;
+    pre.innerText = JSON.stringify(data.headers || {}, null, 2);
+  } catch (_) {}
 }
 
 async function scanSample(sampleName) {
@@ -999,7 +1114,8 @@ function renderResults(res) {
   const playbookList = document.getElementById('playbookList');
   playbookList.innerHTML = res.remediation_steps.map(s => `<li>${escapeHtml(s)}</li>`).join('');
 
-  // Load SOAR Remediation, Attack Graph & AI Triage
+  // Load SOAR Remediation, Attack Graph, AI Triage & Safe Preview
+  loadSafePreview(res.scan_id);
   loadRemediation(res.scan_id);
   loadIncidentGraph(res.scan_id);
   loadAiTriage(res);

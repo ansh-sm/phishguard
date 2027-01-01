@@ -58,3 +58,24 @@ async def test_api_scan_builtin_sample():
 
         resp_bad = await client.post("/api/scan-sample/not_a_real_sample")
         assert resp_bad.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_api_scan_raw_and_preview():
+    raw_eml = "From: Security <alert@paypa1-update.com>\r\nSubject: Urgent Action Required\r\n\r\nVerify your account now."
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test", headers={"X-API-Key": "test-key"}) as client:
+        resp = await client.post("/api/scan-raw", json={"raw_email": raw_eml, "offline": True})
+        assert resp.status_code == 200
+        scan_id = resp.json()["scan_id"]
+
+        prev = await client.get(f"/api/preview/{scan_id}")
+        assert prev.status_code == 200
+        assert "Verify your account now." in prev.json()["plain_body"]
+
+
+@pytest.mark.asyncio
+async def test_public_demo_sample_works_without_api_key():
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        resp = await client.post("/api/scan-sample/phishing_account_alert")
+        assert resp.status_code == 200
+        assert resp.json()["verdict"] == "MALICIOUS"
